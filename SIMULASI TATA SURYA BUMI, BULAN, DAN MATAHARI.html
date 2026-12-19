@@ -1,0 +1,3484 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Simulasi 3D Interaktif: Matahari, Bumi, dan Bulan</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <!-- Three.js r128 & OrbitControls -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #030612;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      color: #f8fafc;
+      user-select: none;
+    }
+    #webgl-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      z-index: 1;
+      touch-action: none;
+    }
+    /* Custom scrollbar for horizontal pill navigation & drawers */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+    .custom-scroll::-webkit-scrollbar {
+      width: 5px;
+      height: 5px;
+    }
+    .custom-scroll::-webkit-scrollbar-track {
+      background: rgba(15, 23, 42, 0.4);
+      border-radius: 999px;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: rgba(56, 189, 248, 0.35);
+      border-radius: 999px;
+    }
+    /* 3D Floating CSS Labels */
+    .space-label {
+      position: fixed;
+      top: 0;
+      left: 0;
+      pointer-events: none;
+      transform: translate(-50%, -140%);
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      white-space: nowrap;
+      z-index: 8;
+      transition: opacity 0.2s ease;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.65);
+    }
+    /* Custom range slider for Eclipse Sweep & Speed */
+    input[type="range"].eclipse-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      height: 6px;
+      background: rgba(51, 65, 85, 0.85);
+      border-radius: 999px;
+      outline: none;
+    }
+    input[type="range"].eclipse-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #38bdf8;
+      border: 2px solid #f8fafc;
+      cursor: pointer;
+      box-shadow: 0 0 8px rgba(56, 189, 248, 0.8);
+    }
+  </style>
+</head>
+<body>
+  <!-- Main 3D WebGL Canvas -->
+  <canvas id="webgl-canvas"></canvas>
+
+  <!-- Loading Overlay -->
+  <div id="loading-overlay" class="fixed inset-0 z-50 flex flex-col items-center justify-center bg-[#030612] transition-opacity duration-500">
+    <div id="loading-spinner" class="w-14 h-14 rounded-full border-4 border-sky-500/30 border-t-amber-400 animate-spin mb-4"></div>
+    <p id="loading-title" class="text-sm sm:text-base font-bold text-slate-100 tracking-wide">Memuat Simulasi 3D Tata Surya...</p>
+    <p id="loading-sub" class="text-xs text-slate-400 mt-1 text-center px-6">Menyiapkan tekstur Matahari, Bumi, Bulan &amp; bayangan gerhana</p>
+  </div>
+
+  <!-- Floating 3D Object Labels -->
+  <div id="label-sun" class="space-label bg-amber-950/85 text-amber-200 border border-amber-400/50">☀️ Matahari</div>
+  <div id="label-earth" class="space-label bg-sky-950/85 text-sky-200 border border-sky-400/50">🌍 Bumi</div>
+  <div id="label-moon" class="space-label bg-slate-900/90 text-slate-100 border border-slate-400/50">🌕 Bulan</div>
+  <div id="label-indonesia" class="space-label bg-emerald-950/90 text-emerald-200 border border-emerald-400/60">📍 Indonesia (WIB)</div>
+  <div id="label-nearside" class="space-label bg-indigo-950/90 text-indigo-200 border border-indigo-400/50">Sisi Dekat Bulan</div>
+  <div id="label-season-0" style="transform: translate(-50%, 35%);" class="space-label bg-emerald-950/90 text-emerald-200 border border-emerald-400/60">🌱 21 Mar • Ekuinoks</div>
+  <div id="label-season-1" style="transform: translate(-50%, 35%);" class="space-label bg-amber-950/90 text-amber-200 border border-amber-400/60">☀️ 21 Jun • Solstis Utara</div>
+  <div id="label-season-2" style="transform: translate(-50%, 35%);" class="space-label bg-orange-950/90 text-orange-200 border border-orange-400/60">🍂 23 Sep • Ekuinoks</div>
+  <div id="label-season-3" style="transform: translate(-50%, 35%);" class="space-label bg-blue-950/90 text-blue-200 border border-blue-400/60">❄️ 22 Des • Solstis Selatan</div>
+  <div id="label-focus1" style="transform: translate(-50%, 45%);" class="space-label bg-amber-950/95 text-amber-200 border border-amber-400/75">🎯 Fokus 1 (F₁): Matahari</div>
+  <div id="label-ellipse-center" style="transform: translate(-50%, 45%);" class="space-label bg-slate-900/90 text-slate-300 border border-slate-500/60">⊕ Pusat Elips (C)</div>
+  <div id="label-focus2" style="transform: translate(-50%, 45%);" class="space-label bg-yellow-950/90 text-yellow-200 border border-yellow-400/60">◎ Fokus 2 (F₂)</div>
+  <div id="label-perihelion" style="transform: translate(-50%, -145%);" class="space-label bg-rose-950/90 text-rose-200 border border-rose-400/60">🔥 Perihelion (3 Jan • Terdekat)</div>
+  <div id="label-aphelion" style="transform: translate(-50%, -145%);" class="space-label bg-cyan-950/90 text-cyan-200 border border-cyan-400/60">🧊 Aphelion (4 Jul • Terjauh)</div>
+  <div id="label-perigee" style="transform: translate(-50%, 40%);" class="space-label bg-emerald-950/90 text-emerald-200 border border-emerald-400/60">Perigee (Terdekat)</div>
+  <div id="label-apogee" style="transform: translate(-50%, 40%);" class="space-label bg-violet-950/90 text-violet-200 border border-violet-400/60">Apogee (Terjauh)</div>
+  <div id="label-umbra-tip" style="transform: translate(-50%, -145%);" class="space-label bg-amber-950/95 text-amber-200 border border-amber-400/75">📍 Titik Ujung Umbra</div>
+
+  <!-- TOP HEADER (COMPACT TITLE + SEPARATE FUN FACT & MATERI BUTTONS) -->
+  <header class="fixed top-0 left-0 right-0 z-20 p-2.5 sm:p-4 pointer-events-none">
+    <div class="max-w-7xl mx-auto flex items-center justify-between gap-2 pointer-events-auto">
+      <div class="flex items-center gap-2.5 bg-slate-950/85 border border-slate-800/85 px-3 py-1.5 rounded-2xl shadow-lg">
+        <span class="w-2.5 h-2.5 rounded-full bg-amber-400 shadow-[0_0_10px_#fbbf24] shrink-0"></span>
+        <div class="min-w-0">
+          <h1 class="text-xs sm:text-sm md:text-base font-extrabold text-white leading-tight truncate">
+            Simulasi 3D: Matahari, Bumi &amp; Bulan
+          </h1>
+          <p id="subtitle-status" class="text-[10px] sm:text-xs text-sky-300/90 font-medium leading-tight truncate">
+            Tampilan Keseluruhan Sistem Tata Surya
+          </p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        <button id="btn-open-panduan" type="button" class="px-2.5 sm:px-3 py-2 rounded-xl text-xs sm:text-sm font-bold bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-200 border border-emerald-400/50 shadow-lg transition flex items-center gap-1.5">
+          <span>❓</span>
+          <span class="hidden sm:inline">Panduan</span>
+        </button>
+        <button id="btn-open-quiz" type="button" class="px-2.5 sm:px-3 py-2 rounded-xl text-xs sm:text-sm font-bold bg-violet-500/25 hover:bg-violet-500/35 text-violet-200 border border-violet-400/50 shadow-lg transition flex items-center gap-1.5">
+          <span>🎮</span>
+          <span class="hidden sm:inline">Kuis</span>
+        </button>
+        <button id="btn-open-funfact" type="button" class="px-2.5 sm:px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-400/50 shadow-lg transition flex items-center gap-1.5">
+          <span>✨</span>
+          <span>Fun Fact</span>
+        </button>
+        <button id="btn-toggle-materi" type="button" class="px-3 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-sky-600/90 hover:bg-sky-500 text-white border border-sky-400/50 shadow-lg transition flex items-center gap-1.5">
+          <span>📘</span>
+          <span>Materi</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- LEFT SIDEBAR: TOPIC DROPDOWN, SCALE SWITCHER, TELEMETRY, ORBIT INFO & WIB CLOCK -->
+  <aside id="left-sidebar" class="fixed top-16 sm:top-20 left-3 sm:left-5 z-20 w-[250px] sm:w-[290px] max-h-[calc(100vh-11.5rem)] overflow-y-auto no-scrollbar flex flex-col gap-2 pointer-events-none">
+    <!-- 1. Space-Saving Topic Dropdown Selector -->
+    <div id="topic-dropdown-wrap" class="relative pointer-events-auto">
+      <button id="topic-dropdown-btn" type="button" aria-expanded="false" class="w-full flex items-center justify-between gap-2 bg-slate-950/92 hover:bg-slate-900 border border-sky-500/50 rounded-2xl px-3 py-2.5 shadow-xl transition text-left">
+        <div class="min-w-0">
+          <div class="text-[10px] font-bold uppercase tracking-wider text-sky-400">Pilih Materi Simulasi</div>
+          <div id="topic-dropdown-label" class="text-xs sm:text-sm font-extrabold text-white truncate mt-0.5">
+            🌍 Semua Sistem
+          </div>
+        </div>
+        <span id="topic-dropdown-chevron" class="text-sky-300 text-xs font-bold transition-transform duration-200 shrink-0">▼</span>
+      </button>
+
+      <div id="topic-dropdown-menu" class="hidden mt-1.5 bg-slate-950/98 border border-slate-700/90 rounded-2xl p-1.5 shadow-2xl space-y-1">
+        <button type="button" data-topic="0" class="topic-btn active w-full text-left px-3 py-2 rounded-xl text-xs font-bold bg-sky-500 text-slate-950 transition">
+          🌍 Semua Sistem
+        </button>
+        <button type="button" data-topic="1" class="topic-btn w-full text-left px-3 py-2 rounded-xl text-xs font-medium text-slate-200 hover:bg-slate-800 transition">
+          1. Rotasi Matahari
+        </button>
+        <button type="button" data-topic="2" class="topic-btn w-full text-left px-3 py-2 rounded-xl text-xs font-medium text-slate-200 hover:bg-slate-800 transition">
+          2. Revolusi Bumi
+        </button>
+        <button type="button" data-topic="3" class="topic-btn w-full text-left px-3 py-2 rounded-xl text-xs font-medium text-slate-200 hover:bg-slate-800 transition">
+          3. Rotasi Bumi (WIB)
+        </button>
+        <button type="button" data-topic="4" class="topic-btn w-full text-left px-3 py-2 rounded-xl text-xs font-medium text-slate-200 hover:bg-slate-800 transition">
+          4. Rotasi &amp; Revolusi Bulan
+        </button>
+        <button type="button" data-topic="5" class="topic-btn w-full text-left px-3 py-2 rounded-xl text-xs font-medium text-slate-200 hover:bg-slate-800 transition">
+          5. Fase Bulan
+        </button>
+        <button type="button" data-topic="6" class="topic-btn w-full text-left px-3 py-2 rounded-xl text-xs font-medium text-amber-200 hover:bg-amber-950/80 transition">
+          6. Simulasi Gerhana
+        </button>
+      </div>
+    </div>
+
+    <!-- 2. Scale Mode Switcher (Educational vs 400x Real Ratio) -->
+    <div class="flex items-center gap-1 bg-slate-950/90 border border-slate-800/90 p-1 rounded-xl shadow-lg pointer-events-auto">
+      <button id="btn-scale-edu" type="button" class="flex-1 px-2 py-1.5 rounded-lg text-[10px] sm:text-xs font-bold bg-sky-500 text-slate-950 transition truncate">
+        🔭 Edukatif
+      </button>
+      <button id="btn-scale-real" type="button" class="flex-1 px-2 py-1.5 rounded-lg text-[10px] sm:text-xs font-semibold text-slate-300 hover:text-white transition truncate">
+        🌌 Rasio Nyata
+      </button>
+    </div>
+
+    <!-- 3. Live System Telemetry HUD Card -->
+    <div id="system-telemetry-card" class="bg-slate-950/88 border border-slate-800/90 rounded-2xl px-3 py-2.5 shadow-xl pointer-events-auto">
+      <div id="hud-mode-text" class="text-[11px] sm:text-xs font-bold text-sky-400 tracking-tight leading-snug">
+        Mode: Semua Sistem • Skala Edukatif
+      </div>
+      <div id="hud-date-phase-text" class="text-[11px] sm:text-xs font-semibold text-slate-100 tracking-tight leading-snug mt-0.5">
+        Tanggal: 21 Mar • Fase: Bulan Purnama
+      </div>
+      <div id="hud-scale-detail-text" class="text-[10px] sm:text-[11px] font-medium text-slate-400 tracking-tight leading-snug mt-0.5">
+        Orbit Elips • Poros: 23,44° • Bulan: 5,14°
+      </div>
+    </div>
+
+    <!-- 3b. Kartu Skala Nyata (hanya tampil pada mode Rasio Nyata) -->
+    <div id="scale-card" class="hidden bg-slate-950/90 border border-amber-400/40 rounded-2xl px-3 py-2.5 shadow-xl pointer-events-auto text-[10px] sm:text-[11px] text-slate-300 leading-snug space-y-1">
+      <div class="text-amber-300 font-bold text-xs">Ukuran &amp; jarak sebenarnya</div>
+      <div><span class="text-slate-100 font-semibold">Jari-jari:</span> Matahari 695.700 km = 109 &times; Bumi = 400 &times; Bulan. Bumi 6.371 km. Bulan 1.737 km (0,27 &times; Bumi).</div>
+      <div><span class="text-slate-100 font-semibold">Bumi&ndash;Bulan:</span> 384.400 km, muat &plusmn;30 Bumi berjajar. Cahaya menempuhnya 1,3 detik.</div>
+      <div><span class="text-slate-100 font-semibold">Matahari&ndash;Bumi:</span> 149,6 juta km (1 SA) = 389 &times; jarak Bulan. Cahaya menempuhnya 8 menit 20 detik.</div>
+      <div><span class="text-slate-100 font-semibold">Sudut pandang:</span> Matahari 0,53&deg;, Bulan 0,49&deg;&ndash;0,56&deg;. Karena itu ada gerhana total dan cincin.</div>
+      <div class="text-slate-400">Skala: 1 satuan layar &asymp; 6.950 km. Titik penanda &amp; cincin biru sengaja diperbesar agar terlihat; planet &amp; orbit mengikuti skala asli.</div>
+    </div>
+
+    <!-- 4. Toggleable Astronomical Orbit & Points Legend Card -->
+    <div id="orbit-info-card" class="bg-slate-950/90 border border-slate-800/90 rounded-2xl shadow-xl overflow-hidden pointer-events-auto">
+      <button id="btn-toggle-orbit-card-body" type="button" class="w-full flex items-center justify-between px-3 py-2 text-left hover:bg-slate-900/70 transition">
+        <span class="text-[11px] font-extrabold text-amber-300 tracking-wide">🧭 Keterangan Titik Orbit</span>
+        <span id="orbit-card-chevron" class="text-[10px] font-bold text-slate-400">▸</span>
+      </button>
+      <div id="orbit-info-card-body" class="hidden px-3 pb-2.5 pt-1 border-t border-slate-800/80 space-y-1.5 text-[10px] sm:text-[11px] text-slate-300 leading-snug">
+        <div><strong class="text-rose-300">🔥 Perihelion Bumi (~3 Jan):</strong> Titik orbit Bumi terdekat ke Matahari (~147,1 juta km); laju revolusi tercepat.</div>
+        <div><strong class="text-cyan-300">🧊 Aphelion Bumi (~4 Jul):</strong> Titik orbit Bumi terjauh dari Matahari (~152,1 juta km); laju revolusi paling lambat.</div>
+        <div><strong class="text-emerald-300">🌱🍂 Ekuinoks (21 Mar &amp; 23 Sep):</strong> Matahari tepat di atas khatulistiwa; durasi siang &amp; malam sama (12 jam).</div>
+        <div><strong class="text-amber-300">☀️❄️ Solstis (21 Jun &amp; 22 Des):</strong> Titik balik Matahari paling utara (21 Jun) &amp; selatan (22 Des) akibat kemiringan poros 23,44°.</div>
+        <div><strong class="text-yellow-300">🎯 Titik Fokus Elips (F₁ &amp; F₂):</strong> Matahari berada di salah satu fokus (F₁) lintasan elips Bumi (Hukum I Kepler).</div>
+        <div><strong class="text-violet-300">🌕 Perigee &amp; Apogee Bulan:</strong> Jarak terdekat (Perigee) &amp; terjauh (Apogee) Bulan terhadap Bumi pada orbit elipsnya.</div>
+      </div>
+    </div>
+
+    <!-- 5. Live WIB Clock Widget (Shown on Topic 3: Rotasi Bumi) -->
+    <div id="wib-card" class="hidden bg-slate-950/90 border border-emerald-500/45 rounded-2xl p-3 shadow-xl pointer-events-auto">
+      <div class="flex items-center justify-between mb-1">
+        <span class="text-[10px] font-bold uppercase tracking-wider text-emerald-300">📍 Pengamat: Indonesia (WIB)</span>
+        <span id="wib-period-badge" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/20 text-amber-200 border border-amber-400/40">Siang</span>
+      </div>
+      <div class="flex items-baseline justify-between my-1">
+        <span id="wib-time-text" class="text-xl sm:text-2xl font-extrabold text-white tracking-tight">12:00 WIB</span>
+        <span id="wib-sun-status" class="text-[11px] font-semibold text-sky-300">Matahari di Atas</span>
+      </div>
+      <p id="wib-desc-text" class="text-[10px] text-slate-300 leading-snug">
+        Bumi berotasi dari Barat ke Timur (berlawanan jarum jam dilihat dari Kutub Utara).
+      </p>
+    </div>
+  </aside>
+
+  <!-- PICTURE-IN-PICTURE (PiP) REAL-TIME VIEW FROM EARTH (Shown on Topic 5: Fase Bulan & Topic 6: Simulasi Gerhana) -->
+  <aside id="pip-frame" class="hidden fixed top-16 sm:top-20 right-3 sm:right-5 z-20 w-[176px] rounded-2xl border border-sky-400/55 shadow-[0_12px_36px_rgba(0,0,0,0.85)] overflow-hidden pointer-events-auto bg-transparent transition-all duration-200">
+    <!-- Top PiP Header Bar -->
+    <div class="flex items-center justify-between px-2.5 py-1.5 bg-slate-950/95 border-b border-slate-800">
+      <div class="flex items-center gap-1.5 min-w-0">
+        <span class="w-2 h-2 rounded-full bg-sky-400 animate-pulse shrink-0"></span>
+        <span class="text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wider text-sky-300 truncate">Tampilan dari Bumi</span>
+      </div>
+      <button id="btn-pip-expand" type="button" title="Perbesar / Perkecil Jendela" class="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 shrink-0">
+        ⤢
+      </button>
+    </div>
+
+    <!-- Transparent WebGL Scissor Viewport Slot (176x176 default, 244x244 expanded) -->
+    <div id="pip-viewport-slot" class="relative w-[176px] h-[176px] bg-transparent">
+      <canvas id="pip-solar-canvas" class="hidden absolute inset-0 w-full h-full pointer-events-none"></canvas>
+    </div>
+
+    <!-- Bottom Caption Bar -->
+    <div class="px-2.5 py-2 bg-slate-950/95 border-t border-slate-800">
+      <div class="flex items-center justify-between gap-1">
+        <span id="pip-phase-name" class="text-xs sm:text-sm font-extrabold text-white truncate">Bulan Purnama</span>
+        <span id="pip-illum" class="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-amber-500/20 text-amber-200 border border-amber-400/40 shrink-0">100%</span>
+      </div>
+      <div class="flex items-center justify-between text-[10px] text-slate-400 mt-0.5">
+        <span id="pip-angle-text">Sudut: 180°</span>
+        <span id="pip-lunar-age">14,8 hari</span>
+      </div>
+      <p id="pip-eclipse-note" class="text-[10px] text-sky-300/90 mt-1 leading-tight">
+        Terang: Sinar Matahari • Gelap: Bayangan
+      </p>
+    </div>
+  </aside>
+
+  <!-- DEDICATED MATERI DRAWER (DYNAMICALLY MATCHES SELECTED TOPIC • EMPTY TEMPLATE READY TO FILL) -->
+  <section id="materi-drawer" class="hidden fixed inset-x-3 sm:inset-x-auto sm:right-5 top-16 sm:top-20 bottom-28 sm:w-[410px] z-30 bg-slate-950/95 border border-sky-500/50 rounded-2xl shadow-2xl flex flex-col overflow-hidden pointer-events-auto">
+    <div class="flex items-center justify-between px-4 py-3 border-b border-slate-800 bg-slate-900/90">
+      <div class="min-w-0 pr-2">
+        <span id="materi-badge" class="text-[10px] font-bold uppercase tracking-wider text-sky-400">Materi Terpilih</span>
+        <h2 id="materi-title" class="text-sm sm:text-base font-extrabold text-white truncate">Sistem Matahari, Bumi, dan Bulan</h2>
+      </div>
+      <button id="btn-close-materi" type="button" class="w-8 h-8 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold flex items-center justify-center shrink-0">
+        ✕
+      </button>
+    </div>
+    <div id="materi-content" class="flex-1 overflow-y-auto custom-scroll p-4 space-y-3 text-xs sm:text-sm text-slate-200"></div>
+  </section>
+
+  <!-- SEPARATE DEDICATED FUN FACT DRAWER -->
+  <section id="funfact-drawer" class="hidden fixed inset-x-3 sm:inset-x-auto sm:right-5 top-16 sm:top-20 bottom-28 sm:w-[410px] z-30 bg-slate-950/95 border border-amber-500/50 rounded-2xl shadow-2xl flex flex-col overflow-hidden pointer-events-auto">
+    <div class="flex items-center justify-between px-4 py-3 border-b border-slate-800 bg-slate-900/90">
+      <div>
+        <span class="text-[10px] font-bold uppercase tracking-wider text-amber-400">Tahukah Kamu?</span>
+        <h2 class="text-sm sm:text-base font-extrabold text-white">✨ Fun Fact Astronomi</h2>
+      </div>
+      <button id="btn-close-funfact" type="button" class="w-8 h-8 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold flex items-center justify-center shrink-0">
+        ✕
+      </button>
+    </div>
+    <div id="funfact-content" class="flex-1 overflow-y-auto custom-scroll p-4 space-y-3 text-xs sm:text-sm text-slate-200"></div>
+  </section>
+
+  <!-- PANDUAN SIMULASI DRAWER -->
+  <section id="panduan-drawer" class="hidden fixed inset-x-3 sm:inset-x-auto sm:right-5 top-16 sm:top-20 bottom-28 sm:w-[420px] z-30 bg-slate-950/95 border border-emerald-500/50 rounded-2xl shadow-2xl flex flex-col overflow-hidden pointer-events-auto">
+    <div class="flex items-center justify-between px-4 py-3 border-b border-slate-800 bg-slate-900/90">
+      <div>
+        <span class="text-[10px] font-bold uppercase tracking-wider text-emerald-400">Petunjuk Penggunaan</span>
+        <h2 class="text-sm sm:text-base font-extrabold text-white">❓ Panduan Simulasi 3D</h2>
+      </div>
+      <button id="btn-close-panduan" type="button" class="w-8 h-8 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold flex items-center justify-center shrink-0">
+        ✕
+      </button>
+    </div>
+    <div class="flex-1 overflow-y-auto custom-scroll p-4 space-y-3 text-xs sm:text-sm text-slate-200">
+      <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-3 space-y-1.5">
+        <div class="text-xs font-extrabold text-emerald-300">1. Navigasi Kamera 3D</div>
+        <ul class="list-disc pl-4 space-y-1 text-xs text-slate-300">
+          <li><strong>Putar sudut pandang:</strong> Klik &amp; geser (drag) di layar.</li>
+          <li><strong>Perbesar / perkecil (Zoom):</strong> Scroll mouse atau cubit (pinch) di layar sentuh.</li>
+          <li><strong>Reset kamera:</strong> Tekan tombol <strong>↺ Kamera</strong> di panel bawah.</li>
+        </ul>
+      </div>
+
+      <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-3 space-y-1.5">
+        <div class="text-xs font-extrabold text-sky-300">2. Pilih Materi &amp; Skala (Panel Kiri)</div>
+        <ul class="list-disc pl-4 space-y-1 text-xs text-slate-300">
+          <li><strong>Dropdown Pilih Materi:</strong> Berisi 7 tampilan — <em>Semua Sistem, Rotasi Matahari, Revolusi Bumi, Rotasi Bumi (WIB), Rotasi &amp; Revolusi Bulan, Fase Bulan,</em> dan <em>Simulasi Gerhana</em>.</li>
+          <li><strong>Mode Skala:</strong> Beralih antara <strong>Edukatif</strong> (mudah diamati) dan <strong>Rasio Nyata</strong> (proporsi ukuran &amp; jarak sebenarnya).</li>
+          <li><strong>Keterangan Titik Orbit:</strong> Menampilkan arti Perihelion, Aphelion, Ekuinoks, Solstis, Titik Fokus Elips, Perigee, &amp; Apogee.</li>
+          <li><strong>Jam WIB (Topik 3):</strong> Menampilkan waktu lokal Indonesia secara langsung berdasarkan posisi matahari.</li>
+        </ul>
+      </div>
+
+      <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-3 space-y-1.5">
+        <div class="text-xs font-extrabold text-amber-300">3. Fitur Panel Kanan Atas</div>
+        <ul class="list-disc pl-4 space-y-1 text-xs text-slate-300">
+          <li><strong>📘 Materi:</strong> Membuka ringkasan, data kunci, dan poin materi sesuai topik yang sedang dipilih.</li>
+          <li><strong>✨ Fun Fact:</strong> Kumpulan fakta menarik astronomi terkait simulasi.</li>
+          <li><strong>🎮 Kuis:</strong> Game kuis ringan pilihan ganda untuk menguji pemahamanmu dengan skor langsung.</li>
+          <li><strong>Jendela "Tampilan dari Bumi":</strong> Muncul otomatis pada topik <em>Fase Bulan</em> &amp; <em>Simulasi Gerhana</em> (bisa diperbesar dengan tombol <strong>⤢</strong>).</li>
+        </ul>
+      </div>
+
+      <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-3 space-y-1.5">
+        <div class="text-xs font-extrabold text-violet-300">4. Kontrol Simulasi &amp; Layer (Panel Bawah)</div>
+        <ul class="list-disc pl-4 space-y-1 text-xs text-slate-300">
+          <li><strong>Putar / Jeda:</strong> Menghentikan atau menjalankan ulang pergerakan orbit &amp; rotasi.</li>
+          <li><strong>Kecepatan:</strong> Pilih preset (0.25x–8x) atau geser slider bebas (0.05x–20x).</li>
+          <li><strong>Skenario Cepat:</strong> Pada topik tertentu muncul tombol cepat (lompat tanggal musim, waktu WIB, 8 fase bulan, atau preset &amp; slider gerhana).</li>
+          <li><strong>Tombol Layer:</strong> Aktifkan/sembunyikan <em>Orbit, Info Orbit &amp; Titik, Sumbu &amp; Arah,</em> dan <em>Label 3D</em>.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- KUIS RINGAN / GAME DRAWER -->
+  <section id="quiz-drawer" class="hidden fixed inset-x-3 sm:inset-x-auto sm:right-5 top-16 sm:top-20 bottom-28 sm:w-[420px] z-30 bg-slate-950/95 border border-violet-500/50 rounded-2xl shadow-2xl flex flex-col overflow-hidden pointer-events-auto">
+    <div class="flex items-center justify-between px-4 py-3 border-b border-slate-800 bg-slate-900/90">
+      <div>
+        <span class="text-[10px] font-bold uppercase tracking-wider text-violet-400">Mini Game Astronomi</span>
+        <h2 class="text-sm sm:text-base font-extrabold text-white">🎮 Kuis Ringan Tata Surya</h2>
+      </div>
+      <button id="btn-close-quiz" type="button" class="w-8 h-8 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold flex items-center justify-center shrink-0">
+        ✕
+      </button>
+    </div>
+    <div id="quiz-content" class="flex-1 overflow-y-auto custom-scroll p-4 space-y-3 text-xs sm:text-sm text-slate-200"></div>
+  </section>
+
+  <!-- BOTTOM CONTROL DOCK & QUICK SCENARIO ACTIONS -->
+  <footer class="fixed bottom-0 left-0 right-0 z-20 p-2.5 sm:p-4 pointer-events-none">
+    <div class="max-w-5xl mx-auto flex flex-col gap-2">
+      <!-- Dynamic Context Quick Actions (Seasons / WIB Times / Moon Phases / Eclipse Presets) -->
+      <div id="quick-actions-wrap" class="hidden flex-col gap-1.5 bg-slate-950/88 border border-slate-800/90 rounded-2xl p-2 sm:p-2.5 shadow-xl pointer-events-auto">
+        <div class="flex items-center justify-between px-1">
+          <span id="quick-actions-label" class="text-[11px] font-bold text-sky-300">Pilih Skenario:</span>
+          <span id="quick-actions-hint" class="text-[10px] text-slate-400">Ketuk tombol untuk mengamati</span>
+        </div>
+        <div id="quick-actions-bar" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5"></div>
+        <!-- Real-Time Eclipse Telemetry (visible only on Topic 6) -->
+        <div id="eclipse-telemetry-row" class="hidden flex flex-wrap items-center justify-between gap-2 pt-1.5 px-1.5 border-t border-slate-800/80 text-[10px] sm:text-[11px]">
+          <span class="text-slate-300">Panjang Umbra: <strong id="tel-umbra-len" class="text-amber-300 font-bold">56,01 unit</strong></span>
+          <span class="text-slate-300">Jarak Bumi–Bulan: <strong id="tel-earth-moon-dist" class="text-sky-300 font-bold">52,92 unit</strong></span>
+          <span class="text-slate-300">Status: <strong id="tel-eclipse-contact" class="text-emerald-300 font-bold">Umbra Menyentuh Bumi</strong></span>
+        </div>
+        <!-- Manual Eclipse Sweep Slider (visible only on Topic 6) -->
+        <div id="eclipse-slider-row" class="hidden flex items-center gap-2.5 pt-1 px-1 border-t border-slate-800/80">
+          <span class="text-[11px] font-semibold text-amber-300 whitespace-nowrap">Lintasan Bulan:</span>
+          <input id="eclipse-sweep-slider" type="range" min="-100" max="100" value="0" class="eclipse-slider flex-1" />
+          <button id="btn-eclipse-auto" type="button" class="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-sky-500/20 text-sky-200 border border-sky-400/40 whitespace-nowrap">
+            Otomatis
+          </button>
+        </div>
+      </div>
+
+      <!-- Main Simulation Transport & Visual Toggles Bar -->
+      <div class="flex flex-wrap items-center justify-between gap-2 bg-slate-950/90 border border-slate-800/90 rounded-2xl px-3 py-2 shadow-2xl pointer-events-auto">
+        <!-- Left: Play/Pause + Speed + Reset Camera -->
+        <div class="flex items-center gap-1.5 sm:gap-2">
+          <button id="btn-play-pause" type="button" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-500 hover:bg-emerald-400 text-slate-950 transition flex items-center gap-1 shadow">
+            <span id="play-pause-icon">⏸</span>
+            <span id="play-pause-text">Jeda</span>
+          </button>
+
+          <div class="flex flex-wrap items-center gap-1.5 bg-slate-900 border border-slate-700/80 rounded-xl p-1">
+            <div class="flex items-center">
+              <button type="button" data-speed="0.25" class="speed-btn px-2 py-0.5 rounded-lg text-[11px] font-semibold text-slate-300 hover:text-white">0.25x</button>
+              <button type="button" data-speed="1" class="speed-btn active px-2 py-0.5 rounded-lg text-[11px] font-bold bg-sky-500 text-slate-950">1x</button>
+              <button type="button" data-speed="3" class="speed-btn px-2 py-0.5 rounded-lg text-[11px] font-semibold text-slate-300 hover:text-white">3x</button>
+              <button type="button" data-speed="8" class="speed-btn px-2 py-0.5 rounded-lg text-[11px] font-semibold text-slate-300 hover:text-white">8x</button>
+            </div>
+            <div class="flex items-center gap-1.5 pl-1.5 pr-1 border-l border-slate-700/80">
+              <input id="speed-slider" type="range" min="0.05" max="20" step="0.05" value="1" aria-label="Atur Kecepatan Simulasi Bebas" class="eclipse-slider w-20 sm:w-24" />
+              <span id="speed-value-badge" class="text-[11px] font-bold text-sky-300 min-w-[38px] text-right">1.0x</span>
+            </div>
+          </div>
+
+          <button id="btn-reset-cam" type="button" title="Reset Sudut Kamera" class="px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">
+            ↺ Kamera
+          </button>
+        </div>
+
+        <!-- Right: Visual Layer Toggles -->
+        <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+          <button id="toggle-orbits" type="button" class="toggle-chip active px-2.5 py-1.5 rounded-xl text-[11px] font-semibold bg-sky-500/20 text-sky-200 border border-sky-400/50 transition">
+            Orbit
+          </button>
+          <button id="toggle-orbit-info" type="button" class="toggle-chip active px-2.5 py-1.5 rounded-xl text-[11px] font-semibold bg-amber-500/20 text-amber-200 border border-amber-400/50 transition">
+            Info Orbit &amp; Titik
+          </button>
+          <button id="toggle-axes" type="button" class="toggle-chip active px-2.5 py-1.5 rounded-xl text-[11px] font-semibold bg-sky-500/20 text-sky-200 border border-sky-400/50 transition">
+            Sumbu &amp; Arah
+          </button>
+          <button id="toggle-labels" type="button" class="toggle-chip active px-2.5 py-1.5 rounded-xl text-[11px] font-semibold bg-sky-500/20 text-sky-200 border border-sky-400/50 transition">
+            Label 3D
+          </button>
+        </div>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    window.addEventListener('load', function () {
+      const loadingOverlay = document.getElementById('loading-overlay');
+      const loadingTitle = document.getElementById('loading-title');
+      const loadingSub = document.getElementById('loading-sub');
+      const loadingSpinner = document.getElementById('loading-spinner');
+
+      try {
+        if (typeof THREE === 'undefined') {
+          throw new Error('Library Three.js gagal dimuat. Periksa koneksi internet Anda.');
+        }
+
+        // =========================================================================
+        // 1. MATERI TERPISAH PER POIN (KOSONGAN - SIAP ANDA ISI SENDIRI) & FUN FACTS
+        // =========================================================================
+        const TOPICS = {
+          // -----------------------------------------------------------------------
+          // MATERI 0: SEMUA SISTEM
+          // -----------------------------------------------------------------------
+          0: {
+            dropdownLabel: '🌍 Semua Sistem',
+            badge: 'Ikhtisar Tata Surya',
+            title: 'Sistem Matahari, Bumi, dan Bulan',
+            subtitle: 'Tampilan Keseluruhan Sistem Tata Surya',
+            summary:
+              'Sistem Matahari-Bumi-Bulan terdiri dari Matahari sebagai bintang deret utama di pusat sistem, Bumi yang berevolusi mengelilingi Matahari, serta Bulan yang berevolusi mengelilingi Bumi. Matahari mendominasi massa keseluruhan sistem dengan massa 1,989 × 10³⁰ kg dan radius 6,960 × 10⁸ m. Interaksi gravitasi di antara ketiga benda langit ini tidak hanya menentukan orbit elips masing-masing, tetapi juga memicu fenomena pasang surut air laut di Bumi.',
+            stats: [
+              { label: 'Massa Matahari', value: '1,989 × 10³⁰ kg' },
+              { label: 'Jari-jari Matahari', value: '6,960 × 10⁸ m (696.000 km)' },
+              { label: 'Jarak Bumi–Matahari (1 AU)', value: '147–152 juta km' },
+              { label: 'Jarak Rata-rata Bumi–Bulan', value: '385.000 km' }
+            ],
+            points: [
+              'Matahari berada di pusat sistem dengan temperatur efektif permukaan sebesar 5785 K.',
+              'Bumi berevolusi mengelilingi Matahari dalam lintasan elips dengan eksentrisitas 0,0167.',
+              'Bulan berevolusi mengelilingi Bumi dan terkunci secara pasang surut (tidally locked).',
+              'Gaya gravitasi gabungan Bulan dan Matahari menghasilkan fenomena pasang laut di Bumi, di mana efek pasang Bulan lebih mendominasi.'
+            ]
+          },
+
+          // -----------------------------------------------------------------------
+          // MATERI 1: ROTASI MATAHARI
+          // -----------------------------------------------------------------------
+          1: {
+            dropdownLabel: '1. Rotasi Matahari',
+            badge: 'Materi 1 • Rotasi Matahari',
+            title: '1. Rotasi Matahari',
+            subtitle: 'Fokus: Matahari • Rotasi Diferensial Ekuator vs Kutub',
+            summary:
+              'Matahari tidak berotasi sebagai benda tegar padat, melainkan mengalami rotasi diferensial di mana wilayah ekuator berputar lebih cepat daripada wilayah kutub. Periode rotasi Matahari di wilayah ekuator adalah sekitar 25 hari, sedangkan di lintang 60° atau wilayah kutub mencapai 29 hingga lebih dari 30 hari. Pengamatan gerak bintik matahari (sunspots) telah digunakan sejak era Christoph Scheiner pada tahun 1630 untuk memetakan kecepatan rotasi ini. Selain itu, sumbu rotasi Matahari miring sebesar 7° terhadap bidang ekliptika.',
+            stats: [
+              { label: 'Rotasi Ekuator', value: '25 hari' },
+              { label: 'Rotasi Lintang Tinggi / Kutub', value: '29 hingga >30 hari' },
+              { label: 'Kemiringan Sumbu Rotasi', value: '7° terhadap ekliptika' },
+              { label: 'Konstanta Kecepatan Sudut', value: 'A = 14,5°/hari, B = 2,9°/hari' }
+            ],
+            points: [
+              'Rotasi diferensial menyebabkan wilayah ekuator Matahari berputar lebih cepat dibandingkan wilayah lintang tinggi.',
+              'Kecepatan sudut rotasi Matahari dinyatakan dengan rumus Ω = A - B sin²(ψ), di mana ψ adalah lintang.',
+              'Bintik matahari (sunspots) merupakan indikator utama untuk mengukur periode rotasi permukaan Matahari.',
+              'Rotasi diferensial membentangkan garis medan magnet internal Matahari dan memicu timbulnya tabung fluks magnetik serta bintik matahari.',
+              'Pengukuran rotasi interior Matahari dilakukan melalui helioseismologi dengan mengamati gelombang akustik di zona konveksi.'
+            ]
+          },
+
+          // -----------------------------------------------------------------------
+          // MATERI 2: REVOLUSI BUMI
+          // -----------------------------------------------------------------------
+          2: {
+            dropdownLabel: '2. Revolusi Bumi',
+            badge: 'Materi 2 • Revolusi Bumi',
+            title: '2. Revolusi Bumi & Pergantian Musim',
+            subtitle: 'Fokus: Orbit Elips Bumi • Perihelion, Aphelion, Ekuinoks & Solstis',
+            summary:
+              'Bumi mengelilingi Matahari dalam orbit elips dengan durasi satu tahun sideris selama 365,2564 hari dan tahun tropis selama 365,2422 hari. Jarak Bumi ke Matahari bervariasi antara 147 juta km pada titik perihelion hingga 152 juta km pada titik aphelion. Pergantian musim di Bumi tidak disebabkan oleh variasi jarak orbit tersebut, melainkan oleh kemiringan sumbu rotasi Bumi (oblikuitas) sebesar 23,5° terhadap bidang ekliptika. Titik perihelion terjadi pada awal Januari saat Belahan Bumi Utara sedang mengalami musim dingin.',
+            stats: [
+              { label: 'Durasi Tahun Sideris', value: '365,2564 hari' },
+              { label: 'Durasi Tahun Tropis', value: '365,2422 hari' },
+              { label: 'Kemiringan Sumbu (Oblikuitas)', value: '23,5°' },
+              { label: 'Eksentrisitas Orbit Bumi', value: '0,0167' }
+            ],
+            points: [
+              'Orbit Bumi berbentuk elips di mana posisi Bumi terdekat dari Matahari (perihelion) terjadi di awal Januari.',
+              'Kemiringan sumbu rotasi Bumi sebesar 23,5° mengubah sudut datang sinar matahari dan lama penyinaran sepanjang tahun yang memicu pergantian musim.',
+              'Di wilayah Lingkaran Arktik (lintang 66,55°), terjadi fenomena Matahari tengah malam (midnight Sun) pada saat titik balik musim panas.',
+              'Tahun tropis lebih pendek dari tahun sideris akibat presesi sumbu rotasi Bumi sebesar 50 detik busur per tahun.',
+              'Jarak bintang ditentukan melalui paralaks tahunan, yaitu sudut yang disubtendensikan oleh jari-jari orbit Bumi (1 AU).'
+            ]
+          },
+
+          // -----------------------------------------------------------------------
+          // MATERI 3: ROTASI BUMI (WIB)
+          // -----------------------------------------------------------------------
+          3: {
+            dropdownLabel: '3. Rotasi Bumi (WIB)',
+            badge: 'Materi 3 • Rotasi Bumi',
+            title: '3. Rotasi Bumi & Waktu Lokal (WIB)',
+            subtitle: 'Fokus: Indonesia (WIB) • Siang, Malam & Arah Terbit',
+            summary:
+              'Bumi berotasi pada porosnya dengan periode rotasi sideris selama 23 jam 56 menit 4,09 detik. Satu hari surya rata-rata (civil day) ditetapkan selama 24 jam karena Bumi harus berputar tambahan sekitar 1° setiap hari akibat pergerakannya mengelilingi Matahari. Sistem zona waktu sipil membagi wilayah Bumi berdasarkan garis bujur untuk menyeragamkan penentuan waktu. Adapun spesifikasi Waktu Indonesia Barat (WIB) secara khusus [Tidak tercantum di referensi].',
+            stats: [
+              { label: 'Hari Sideris (Rotasi Bintang)', value: '23 jam 56 menit 4,09 detik' },
+              { label: 'Hari Surya Rata-rata', value: '24 jam' },
+              { label: 'Laju Rotasi Bola Langit', value: '15° per jam' },
+              { label: 'Spesifikasi WIB', value: '[Tidak tercantum di referensi]' }
+            ],
+            points: [
+              'Rotasi harian Bumi menyebabkan pergerakan semu harian benda langit dari timur ke barat.',
+              'Satu hari surya lebih panjang 3 menit 56,56 detik dibanding hari sideris karena orbit tahunan Bumi mengelilingi Matahari.',
+              'Laju rotasi Bumi melambat secara bertahap dalam jangka panjang akibat gesekan pasang surut air laut.',
+              'Sistem waktu sipil memanfaatkan zona waktu berbasis garis bujur untuk mengatasi perbedaan jam surya lokal.',
+              'Detail pembagian zona waktu lokal seperti WIB [Tidak tercantum di referensi].'
+            ]
+          },
+
+          // -----------------------------------------------------------------------
+          // MATERI 4: ROTASI & REVOLUSI BULAN
+          // -----------------------------------------------------------------------
+          4: {
+            dropdownLabel: '4. Rotasi & Revolusi Bulan',
+            badge: 'Materi 4 • Dinamika Bulan',
+            title: '4. Rotasi & Revolusi Bulan',
+            subtitle: 'Fokus: Sistem Bumi–Bulan • Tidal Locking, Perigee & Apogee',
+            summary:
+              'Bulan mengelilingi Bumi dengan arah berlawanan jarum jam, memerlukan waktu 27,3217 hari untuk satu revolusi sideris. Rotasi Bulan mengalami penguncian pasang surut (tidal locking), sehingga periode rotasinya sama persis dengan periode revolusinya (27,3 hari) dan menyebabkan permukaan yang sama selalu menghadap Bumi. Selain itu, terdapat periode bulan drakonis (27,2122 hari dari simpul ke simpul) serta bulan anomalis (27,5546 hari dari perigee ke perigee). Interaksi pasang surut juga menyebabkan Bulan perlahan menjauhi Bumi.',
+            stats: [
+              { label: 'Bulan Sideris (Revolusi)', value: '27,3217 hari' },
+              { label: 'Periode Rotasi Bulan', value: '27,3 hari (Terkunci Pasang Surut)' },
+              { label: 'Bulan Drakonis (Nodical)', value: '27,2122 hari' },
+              { label: 'Bulan Anomalis (Perigee)', value: '27,5546 hari' }
+            ],
+            points: [
+              'Bulan berevolusi mengelilingi Bumi dengan periode sideris 27,3217 hari relatif terhadap bintang latar belakang.',
+              'Gaya pasang surut melambatkan rotasi Bulan hingga terkunci secara sinkron dengan periode orbitnya.',
+              'Garis simpul orbit Bulan mengalami presesi sebesar satu putaran penuh setiap 18,6 tahun.',
+              'Bulan anomalis diukur dari perigee ke perigee berikutnya dengan durasi 27,5546 hari.',
+              'Gaya pasang surut Bumi mendorong Bulan berpindah ke orbit yang lebih tinggi sehingga jaraknya bertambah secara perlahan.'
+            ]
+          },
+
+          // -----------------------------------------------------------------------
+          // MATERI 5: FASE BULAN
+          // -----------------------------------------------------------------------
+          5: {
+            dropdownLabel: '5. Fase Bulan',
+            badge: 'Materi 5 • Fase Bulan',
+            title: '5. Fase Bulan',
+            subtitle: 'Fokus: 8 Fase Bulan & Pengamatan dari Bumi',
+            summary:
+              'Fase Bulan terjadi akibat perubahan sudut pencahayaan Matahari yang terlihat dari Bumi saat Bulan mengorbit Bumi. Satu siklus lengkap fase Bulan dari bulan baru ke bulan baru berikutnya disebut bulan sinodis yang berlangsung selama 29,5306 hari. Siklus ini mencakup 8 bentuk penampakan mulai dari bulan baru, sabit awal, kuartal pertama, cembung awal, bulan purnama, cembung akhir, kuartal ketiga, hingga sabit akhir. Pasang laut tertinggi (spring tide) terjadi saat fase bulan baru dan purnama.',
+            stats: [
+              { label: 'Durasi Bulan Sinodis', value: '29,5306 hari' },
+              { label: 'Jumlah Fase Utama Bulan', value: '8 fase' },
+              { label: 'Beda Bujur (Kuartal I)', value: '90°' },
+              { label: 'Beda Bujur (Purnama)', value: '180°' }
+            ],
+            points: [
+              'Fase Bulan terbentuk karena perubahan posisi relatif Bumi, Bulan, dan Matahari di mana separuh permukaan Bulan selalu tersinari Matahari.',
+              'Bulan sinodis (~29,53 hari) lebih panjang dari bulan sideris (~27,32 hari) karena Bumi bergerak mengelilingi Matahari selama Bulan berevolusi.',
+              'Pada fase bulan baru, Bulan berada searah dengan Matahari; pada fase purnama, Bulan berada berlawanan arah dari Matahari.',
+              'Pasang laut maksimum (spring tide) terjadi saat fase bulan baru dan purnama ketika gaya gravitasi Matahari dan Bulan saling memperkuat.'
+            ]
+          },
+
+          // -----------------------------------------------------------------------
+          // MATERI 6: SIMULASI GERHANA
+          // -----------------------------------------------------------------------
+          6: {
+            dropdownLabel: '6. Simulasi Gerhana',
+            badge: 'Materi 6 • Gerhana Matahari & Bulan',
+            title: '6. Simulasi Gerhana Matahari & Bulan',
+            subtitle: 'Fokus: Kerucut Umbra, Penumbra, Perigee & Apogee',
+            summary:
+              'Gerhana terjadi ketika Matahari, Bumi, dan Bulan berada tepat pada satu garis lurus di sekitar simpul orbit Bulan. Gerhana tidak terjadi setiap bulan sinodis karena bidang orbit Bulan miring sebesar 5° (tepatnya 5°8\') terhadap bidang ekliptika. Gerhana Matahari terjadi pada fase bulan baru saat piringan Bulan menutupi Matahari. Gerhana Bulan terjadi pada fase purnama saat Bulan masuk ke dalam bayangan umbra Bumi dan berwarna merah pekat akibat pembiasan sinar matahari oleh atmosfer Bumi.',
+            stats: [
+              { label: 'Kemiringan Orbit Bulan', value: '5°8\' (sekitar 5°)' },
+              { label: 'Presesi Simpul Orbit', value: '18,6 tahun' },
+              { label: 'Batas Sudut Gerhana Bulan Total', value: '4,6°' },
+              { label: 'Batas Sudut Gerhana Matahari Total', value: '10,3°' }
+            ],
+            points: [
+              'Gerhana Matahari terjadi pada fase bulan baru jika Bulan berada cukup dekat dengan simpul orbitnya.',
+              'Gerhana Bulan terjadi pada fase purnama saat Bulan melintasi bayangan umbra atau penumbra Bumi.',
+              'Kemiringan orbit Bulan sebesar 5° menyebabkan bayangan Bulan sering melintas di atas atau di bawah Bumi saat bulan baru.',
+              'Saat gerhana Bulan total, Bulan tampak berwarna merah karena cahaya gelombang panjang (merah) dibiaskan oleh atmosfer Bumi menuju umbra.',
+              'Gerhana Bulan Total mensyaratkan jarak sudut Bulan dari simpul orbit kurang dari 4,6°, sedangkan Gerhana Matahari Total kurang dari 10,3°.'
+            ]
+          }
+        };
+
+        // DATA TERPISAH UNTUK FITUR FUN FACT ASTRONOMI
+        const FUN_FACTS = [
+          {
+            topicId: 1,
+            tag: 'Aktivitas Magnetik',
+            title: 'Siklus Bintik Matahari 11 Tahun',
+            desc: 'Jumlah bintik matahari meningkat dan menurun secara berkala dalam siklus 11 tahun, di mana kutub magnetik sunspots membalik polaritasnya setiap siklus berganti.'
+          },
+          {
+            topicId: 1,
+            tag: 'Dinamika Surya',
+            title: 'Diagram Kupu-Kupu Maunder',
+            desc: 'Pada awal siklus 11 tahun, bintik matahari muncul di sekitar lintang 40°, kemudian secara bertahap muncul di lintang yang makin rendah mendekati ekuator, membentuk pola kupu-kupu Maunder.'
+          },
+          {
+            topicId: 2,
+            tag: 'Orbit Elips',
+            title: 'Matahari Terdekat Saat Musim Dingin',
+            desc: 'Bumi berada di titik terdekat dengan Matahari (perihelion) pada awal Januari, yang bertepatan dengan pertengahan musim dingin di Belahan Bumi Utara.'
+          },
+          {
+            topicId: 2,
+            tag: 'Fenomena Kutub',
+            title: 'Matahari Tengah Malam',
+            desc: 'Di utara Lingkaran Arktik (lintang >66,55°), Matahari tetap berada di atas horison sepanjang hari saat titik balik musim panas (solstice), sehingga Matahari tampak di tengah malam.'
+          },
+          {
+            topicId: 3,
+            tag: 'Perlambatan Rotasi',
+            title: 'Hari yang Kian Memanjang',
+            desc: 'Gesekan pasang surut air laut yang dipicu gaya gravitasi Bulan secara perlahan melambatkan rotasi Bumi, sehingga durasi hari sideris terus bertambah secara gradual.'
+          },
+          {
+            topicId: 4,
+            tag: 'Penguncian Gravitasi',
+            title: 'Satu Sisi Abadi Bulan',
+            desc: 'Akibat penguncian pasang surut (tidal locking), periode rotasi Bulan persis sama dengan periode orbitnya, sehingga permukaan yang sama selalu menghadap Bumi.'
+          },
+          {
+            topicId: 5,
+            tag: 'Dinamika Pasang',
+            title: 'Pasang Purnama (Spring Tide)',
+            desc: 'Tinggi pasang surut air laut mencapai tingkat tertinggi (spring tide) saat Bulan Baru dan Purnama karena posisi Matahari, Bumi, dan Bulan berada pada satu garis lurus.'
+          },
+          {
+            topicId: 6,
+            tag: 'Pembiasan Atmosfer',
+            title: 'Bulan Merah Darah (Blood Moon)',
+            desc: 'Saat gerhana Bulan total, Bulan tidak gelap gulita melainkan tampak berwarna merah pekat karena atmosfer Bumi menyaring sinar biru dan membiaskan sinar merah ke dalam bayangan umbra.'
+          }
+        ];
+
+        const ECLIPSE_PRESETS = [
+          { id: 'solar-total', icon: '☀️', label: 'GM Total', title: 'Gerhana Matahari Total' },
+          { id: 'solar-annular', icon: '💍', label: 'GM Cincin', title: 'Gerhana Matahari Cincin' },
+          { id: 'lunar-total', icon: '🌕', label: 'GB Total (Blood)', title: 'Gerhana Bulan Total' },
+          { id: 'lunar-partial', icon: '🌗', label: 'GB Sebagian', title: 'Gerhana Bulan Sebagian' },
+          { id: 'no-eclipse', icon: '↗️', label: 'Meleset 5,14°', title: 'Bulan Baru Biasa (Tidak Gerhana)' }
+        ];
+
+        // =========================================================================
+        // 2. PROCEDURAL HIGH-RESOLUTION TEXTURE GENERATORS
+        // =========================================================================
+        function createSunTextures() {
+          const w = 1024;
+          const h = 512;
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+
+          // Bright radiant solar photosphere gradient
+          const baseGrad = ctx.createLinearGradient(0, 0, 0, h);
+          baseGrad.addColorStop(0, '#f59e0b');
+          baseGrad.addColorStop(0.25, '#fde047');
+          baseGrad.addColorStop(0.5, '#fef9c3');
+          baseGrad.addColorStop(0.75, '#fde047');
+          baseGrad.addColorStop(1, '#f59e0b');
+          ctx.fillStyle = baseGrad;
+          ctx.fillRect(0, 0, w, h);
+
+          // Luminous solar granulation & bright convection cells
+          for (let i = 0; i < 4500; i++) {
+            const x = Math.random() * w;
+            const y = Math.random() * h;
+            const r = 2 + Math.random() * 10;
+            const bright = Math.random() > 0.28;
+            ctx.fillStyle = bright
+              ? 'rgba(255, 255, 255, ' + (0.14 + Math.random() * 0.24) + ')'
+              : 'rgba(249, 115, 22, ' + (0.08 + Math.random() * 0.14) + ')';
+            ctx.beginPath();
+            ctx.arc(x, y, r, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          // Active magnetic filament streaks
+          for (let i = 0; i < 160; i++) {
+            const x = Math.random() * w;
+            const y = h * (0.18 + Math.random() * 0.64);
+            ctx.strokeStyle = 'rgba(255, 255, 255, ' + (0.16 + Math.random() * 0.22) + ')';
+            ctx.lineWidth = 1.5 + Math.random() * 2.5;
+            ctx.beginPath();
+            ctx.moveTo(x, y);
+            ctx.quadraticCurveTo(x + 25, y + (Math.random() - 0.5) * 18, x + 55, y);
+            ctx.stroke();
+          }
+
+          const map = new THREE.CanvasTexture(canvas);
+          map.wrapS = THREE.RepeatWrapping;
+          map.wrapT = THREE.ClampToEdgeWrapping;
+
+          // Bright Corona Radial Glow Sprite Texture
+          const cSize = 512;
+          const cCanvas = document.createElement('canvas');
+          cCanvas.width = cSize;
+          cCanvas.height = cSize;
+          const cCtx = cCanvas.getContext('2d');
+          const cGrad = cCtx.createRadialGradient(cSize / 2, cSize / 2, cSize * 0.14, cSize / 2, cSize / 2, cSize * 0.5);
+          cGrad.addColorStop(0.0, 'rgba(255, 255, 245, 1.0)');
+          cGrad.addColorStop(0.24, 'rgba(254, 240, 138, 0.72)');
+          cGrad.addColorStop(0.55, 'rgba(251, 191, 36, 0.28)');
+          cGrad.addColorStop(1.0, 'rgba(245, 158, 11, 0.0)');
+          cCtx.fillStyle = cGrad;
+          cCtx.fillRect(0, 0, cSize, cSize);
+
+          const coronaMap = new THREE.CanvasTexture(cCanvas);
+          return { map: map, coronaMap: coronaMap };
+        }
+
+        function createEarthTextures() {
+          const w = 1024;
+          const h = 512;
+
+          const colorCanvas = document.createElement('canvas');
+          colorCanvas.width = w;
+          colorCanvas.height = h;
+          const ctx = colorCanvas.getContext('2d');
+
+          const specCanvas = document.createElement('canvas');
+          specCanvas.width = w;
+          specCanvas.height = h;
+          const sCtx = specCanvas.getContext('2d');
+
+          const nightCanvas = document.createElement('canvas');
+          nightCanvas.width = w;
+          nightCanvas.height = h;
+          const nCtx = nightCanvas.getContext('2d');
+
+          // Deep ocean base & high water specularity
+          const oceanGrad = ctx.createLinearGradient(0, 0, 0, h);
+          oceanGrad.addColorStop(0, '#0f2952');
+          oceanGrad.addColorStop(0.5, '#134e8e');
+          oceanGrad.addColorStop(1, '#0f2952');
+          ctx.fillStyle = oceanGrad;
+          ctx.fillRect(0, 0, w, h);
+
+          sCtx.fillStyle = '#d8d8d8';
+          sCtx.fillRect(0, 0, w, h);
+
+          nCtx.fillStyle = '#000000';
+          nCtx.fillRect(0, 0, w, h);
+
+          function lonLatToXY(lon, lat) {
+            const x = ((lon + 180) / 360) * w;
+            const y = ((90 - lat) / 180) * h;
+            return [x, y];
+          }
+
+          function drawContinent(polyPoints, fillStyle, cityClusters) {
+            ctx.beginPath();
+            sCtx.beginPath();
+            polyPoints.forEach(function (pt, idx) {
+              const xy = lonLatToXY(pt[0], pt[1]);
+              if (idx === 0) {
+                ctx.moveTo(xy[0], xy[1]);
+                sCtx.moveTo(xy[0], xy[1]);
+              } else {
+                ctx.lineTo(xy[0], xy[1]);
+                sCtx.lineTo(xy[0], xy[1]);
+              }
+            });
+            ctx.closePath();
+            sCtx.closePath();
+
+            ctx.fillStyle = fillStyle;
+            ctx.fill();
+            ctx.strokeStyle = '#38bdf8';
+            ctx.lineWidth = 1.2;
+            ctx.stroke();
+
+            // Land is non-reflective in specular map
+            sCtx.fillStyle = '#181818';
+            sCtx.fill();
+
+            if (cityClusters) {
+              cityClusters.forEach(function (c) {
+                const cxy = lonLatToXY(c[0], c[1]);
+                for (let k = 0; k < 22; k++) {
+                  const ox = cxy[0] + (Math.random() - 0.5) * 18;
+                  const oy = cxy[1] + (Math.random() - 0.5) * 12;
+                  nCtx.fillStyle = 'rgba(253, 224, 71, ' + (0.35 + Math.random() * 0.55) + ')';
+                  nCtx.fillRect(ox, oy, 1.5, 1.5);
+                }
+              });
+            }
+          }
+
+          // North America
+          drawContinent(
+            [[-165, 68], [-135, 70], [-85, 72], [-58, 52], [-78, 26], [-98, 18], [-84, 9], [-105, 20], [-124, 42], [-145, 60]],
+            '#3b7a47',
+            [[-74, 41], [-87, 42], [-118, 34], [-99, 19]]
+          );
+          // South America
+          drawContinent(
+            [[-78, 10], [-52, 4], [-35, -8], [-42, -23], [-56, -36], [-68, -54], [-75, -45], [-71, -18], [-80, -3]],
+            '#357a3e',
+            [[-46, -23], [-58, -34], [-74, 4]]
+          );
+          // Europe
+          drawContinent(
+            [[-9, 37], [-5, 48], [10, 55], [28, 70], [58, 68], [55, 45], [30, 41], [15, 38], [2, 42]],
+            '#467e4a',
+            [[0, 51], [2, 48], [13, 52], [37, 55]]
+          );
+          // Africa
+          drawContinent(
+            [[-16, 15], [-6, 35], [12, 36], [33, 31], [50, 11], [40, -12], [28, -33], [18, -34], [12, -6], [8, 4], [-8, 5]],
+            '#7c7f3f',
+            [[31, 30], [3, 6], [28, -26]]
+          );
+          // Asia
+          drawContinent(
+            [[35, 42], [60, 68], [115, 72], [172, 65], [142, 46], [122, 32], [108, 16], [98, 16], [88, 22], [77, 8], [67, 24], [48, 30], [36, 35]],
+            '#4c7c44',
+            [[116, 39], [121, 31], [139, 35], [77, 28], [72, 19], [100, 13]]
+          );
+          // Indonesian Archipelago (Sumatra, Java, Kalimantan, Sulawesi, Papua)
+          drawContinent([[95, 5], [105, -5], [103, -6], [94, 4]], '#2f8549', [[98, 3], [104, -3]]);
+          drawContinent([[105, -6], [114, -7], [114, -8.5], [105, -7.2]], '#2f8549', [[106.8, -6.2], [110.4, -7.0], [112.7, -7.2]]);
+          drawContinent([[109, 2], [118, 4], [117, -3], [110, -3]], '#2f8549', [[116, -1]]);
+          drawContinent([[119, 1], [124, 1], [122, -5], [119, -5]], '#2f8549', [[119.4, -5.1]]);
+          drawContinent([[131, -1], [141, -3], [141, -8], [133, -4]], '#2f8549', [[140.7, -2.5]]);
+          // Australia
+          drawContinent(
+            [[114, -22], [130, -12], [144, -14], [153, -28], [146, -38], [130, -32], [115, -34]],
+            '#9a6b38',
+            [[151, -33], [145, -37]]
+          );
+          // Greenland & Polar Ice Caps
+          drawContinent([[-52, 60], [-22, 70], [-25, 82], [-62, 80]], '#e2e8f0', null);
+          ctx.fillStyle = '#f1f5f9';
+          ctx.fillRect(0, 0, w, 24);
+          ctx.fillRect(0, h - 28, w, 28);
+          sCtx.fillStyle = '#404040';
+          sCtx.fillRect(0, 0, w, 24);
+          sCtx.fillRect(0, h - 28, w, 28);
+
+          // Cloud layer texture
+          const cloudCanvas = document.createElement('canvas');
+          cloudCanvas.width = w;
+          cloudCanvas.height = h;
+          const cCtx = cloudCanvas.getContext('2d');
+          cCtx.clearRect(0, 0, w, h);
+
+          for (let i = 0; i < 420; i++) {
+            const cx = Math.random() * w;
+            const cy = 28 + Math.random() * (h - 56);
+            const rx = 14 + Math.random() * 48;
+            const ry = 4 + Math.random() * 12;
+            const grad = cCtx.createRadialGradient(cx, cy, 1, cx, cy, rx);
+            grad.addColorStop(0, 'rgba(255, 255, 255, ' + (0.28 + Math.random() * 0.35) + ')');
+            grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+            cCtx.fillStyle = grad;
+            cCtx.beginPath();
+            cCtx.ellipse(cx, cy, rx, ry, (Math.random() - 0.5) * 0.35, 0, Math.PI * 2);
+            cCtx.fill();
+          }
+
+          return {
+            map: new THREE.CanvasTexture(colorCanvas),
+            specularMap: new THREE.CanvasTexture(specCanvas),
+            nightMap: new THREE.CanvasTexture(nightCanvas),
+            cloudMap: new THREE.CanvasTexture(cloudCanvas)
+          };
+        }
+
+        function createMoonTextures() {
+          const w = 1024;
+          const h = 512;
+
+          const colorCanvas = document.createElement('canvas');
+          colorCanvas.width = w;
+          colorCanvas.height = h;
+          const ctx = colorCanvas.getContext('2d');
+
+          const bumpCanvas = document.createElement('canvas');
+          bumpCanvas.width = w;
+          bumpCanvas.height = h;
+          const bCtx = bumpCanvas.getContext('2d');
+
+          // Lunar regolith highland base
+          ctx.fillStyle = '#cbd5e1';
+          ctx.fillRect(0, 0, w, h);
+          bCtx.fillStyle = '#808080';
+          bCtx.fillRect(0, 0, w, h);
+
+          // Fine regolith grain
+          for (let i = 0; i < 5000; i++) {
+            const x = Math.random() * w;
+            const y = Math.random() * h;
+            const r = 1 + Math.random() * 4;
+            const shade = Math.random() > 0.5 ? 'rgba(255,255,255,0.08)' : 'rgba(51,65,85,0.08)';
+            ctx.fillStyle = shade;
+            ctx.beginPath();
+            ctx.arc(x, y, r, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          // Dark basaltic Lunar Maria (visible on Near Side centered around u=0.5)
+          const mariaList = [
+            { x: 0.44, y: 0.36, rx: 72, ry: 54 }, // Mare Imbrium
+            { x: 0.53, y: 0.38, rx: 46, ry: 40 }, // Mare Serenitatis
+            { x: 0.58, y: 0.46, rx: 52, ry: 42 }, // Mare Tranquillitatis
+            { x: 0.38, y: 0.48, rx: 64, ry: 85 }, // Oceanus Procellarum
+            { x: 0.52, y: 0.54, rx: 40, ry: 34 }, // Mare Nubium
+            { x: 0.65, y: 0.40, rx: 32, ry: 28 }  // Mare Crisium
+          ];
+          mariaList.forEach(function (m) {
+            const mx = m.x * w;
+            const my = m.y * h;
+            const grad = ctx.createRadialGradient(mx, my, m.rx * 0.15, mx, my, m.rx);
+            grad.addColorStop(0, 'rgba(71, 85, 105, 0.78)');
+            grad.addColorStop(0.7, 'rgba(100, 116, 139, 0.55)');
+            grad.addColorStop(1, 'rgba(148, 163, 184, 0)');
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.ellipse(mx, my, m.rx, m.ry, 0.15, 0, Math.PI * 2);
+            ctx.fill();
+          });
+
+          function drawCrater(cx, cy, radius, hasRays) {
+            if (hasRays) {
+              for (let rIdx = 0; rIdx < 16; rIdx++) {
+                const ang = (rIdx / 16) * Math.PI * 2 + Math.random() * 0.2;
+                const rayLen = radius * (2.5 + Math.random() * 3.5);
+                const rGrad = ctx.createLinearGradient(cx, cy, cx + Math.cos(ang) * rayLen, cy + Math.sin(ang) * rayLen);
+                rGrad.addColorStop(0, 'rgba(248, 250, 252, 0.45)');
+                rGrad.addColorStop(1, 'rgba(248, 250, 252, 0)');
+                ctx.strokeStyle = rGrad;
+                ctx.lineWidth = 1.5 + Math.random() * 2;
+                ctx.beginPath();
+                ctx.moveTo(cx, cy);
+                ctx.lineTo(cx + Math.cos(ang) * rayLen, cy + Math.sin(ang) * rayLen);
+                ctx.stroke();
+              }
+            }
+
+            // Outer bright ejecta rim
+            const rimGrad = ctx.createRadialGradient(cx, cy, radius * 0.65, cx, cy, radius * 1.25);
+            rimGrad.addColorStop(0, 'rgba(71, 85, 105, 0.55)');
+            rimGrad.addColorStop(0.75, 'rgba(241, 245, 249, 0.65)');
+            rimGrad.addColorStop(1, 'rgba(203, 213, 225, 0)');
+            ctx.fillStyle = rimGrad;
+            ctx.beginPath();
+            ctx.arc(cx, cy, radius * 1.25, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Inner bowl
+            ctx.fillStyle = 'rgba(100, 116, 139, 0.45)';
+            ctx.beginPath();
+            ctx.arc(cx, cy, radius * 0.78, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Bump map crater relief
+            const bGrad = bCtx.createRadialGradient(cx, cy, radius * 0.1, cx, cy, radius * 1.2);
+            bGrad.addColorStop(0, '#383838');
+            bGrad.addColorStop(0.75, '#d8d8d8');
+            bGrad.addColorStop(1, '#808080');
+            bCtx.fillStyle = bGrad;
+            bCtx.beginPath();
+            bCtx.arc(cx, cy, radius * 1.2, 0, Math.PI * 2);
+            bCtx.fill();
+          }
+
+          // Iconic craters (Tycho, Copernicus, Kepler, Clavius)
+          drawCrater(w * 0.48, h * 0.74, 22, true);  // Tycho
+          drawCrater(w * 0.43, h * 0.45, 19, true);  // Copernicus
+          drawCrater(w * 0.37, h * 0.47, 13, true);  // Kepler
+          drawCrater(w * 0.47, h * 0.82, 26, false); // Clavius
+
+          for (let i = 0; i < 240; i++) {
+            drawCrater(
+              Math.random() * w,
+              25 + Math.random() * (h - 50),
+              2.5 + Math.random() * 14,
+              false
+            );
+          }
+
+          return {
+            map: new THREE.CanvasTexture(colorCanvas),
+            bumpMap: new THREE.CanvasTexture(bumpCanvas)
+          };
+        }
+
+        // =========================================================================
+        // 3. RENDERER, SCENE, CAMERAS & ORBIT CONTROLS
+        // =========================================================================
+        const canvas = document.getElementById('webgl-canvas');
+        const renderer = new THREE.WebGLRenderer({
+          canvas: canvas,
+          antialias: true,
+          logarithmicDepthBuffer: true,
+          powerPreference: 'high-performance'
+        });
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.autoClear = false;
+
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x030612);
+
+        const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.05, 120000);
+        camera.position.set(0, 28, 58);
+
+        const pipCamera = new THREE.PerspectiveCamera(24, 1, 0.05, 120000);
+
+        const controls = new THREE.OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.06;
+        controls.minDistance = 4.2;
+        controls.maxDistance = 175;
+        controls.target.set(0, 0, 0);
+
+        // =========================================================================
+        // 4. LIGHTING (SOLAR POINT LIGHT, AMBIENT & PIP OBSERVER DIRECTIONAL LIGHT)
+        // =========================================================================
+        const ambientLight = new THREE.AmbientLight(0x283856, 0.52);
+        scene.add(ambientLight);
+
+        const sunLight = new THREE.PointLight(0xfff7e6, 2.35, 320, 0.35);
+        sunLight.position.set(0, 0, 0);
+        scene.add(sunLight);
+
+        const pipSunDirLight = new THREE.DirectionalLight(0xfffef5, 0.0);
+        scene.add(pipSunDirLight);
+        scene.add(pipSunDirLight.target);
+
+        // =========================================================================
+        // 5. STARFIELD & DEEP SPACE BACKDROP
+        // =========================================================================
+        (function createStarfield() {
+          const starCount = 5500;
+          const positions = new Float32Array(starCount * 3);
+          const colors = new Float32Array(starCount * 3);
+          const palette = [
+            new THREE.Color(0xffffff),
+            new THREE.Color(0xbae6fd),
+            new THREE.Color(0xfef08a),
+            new THREE.Color(0xfed7aa)
+          ];
+
+          for (let i = 0; i < starCount; i++) {
+            const r = 220 + Math.random() * 260;
+            const theta = Math.random() * Math.PI * 2;
+            const phi = Math.acos(2 * Math.random() - 1);
+            positions[i * 3] = r * Math.sin(phi) * Math.cos(theta);
+            positions[i * 3 + 1] = r * Math.cos(phi);
+            positions[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
+
+            const col = palette[Math.floor(Math.random() * palette.length)];
+            const intensity = 0.55 + Math.random() * 0.45;
+            colors[i * 3] = col.r * intensity;
+            colors[i * 3 + 1] = col.g * intensity;
+            colors[i * 3 + 2] = col.b * intensity;
+          }
+
+          const geo = new THREE.BufferGeometry();
+          geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+          geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+
+          const mat = new THREE.PointsMaterial({
+            size: 1.05,
+            vertexColors: true,
+            transparent: true,
+            opacity: 0.9
+          });
+          scene.add(new THREE.Points(geo, mat));
+        })();
+
+        // =========================================================================
+        // 6. THE SUN (WITH 7.25° AXIAL TILT, CORONA & DIFFERENTIAL ROTATION SUNSPOTS)
+        // =========================================================================
+        const sunGroup = new THREE.Group();
+        sunGroup.rotation.z = THREE.MathUtils.degToRad(7.25);
+        scene.add(sunGroup);
+
+        const sunTextures = createSunTextures();
+        const sunMesh = new THREE.Mesh(
+          new THREE.SphereGeometry(4.4, 64, 64),
+          new THREE.MeshBasicMaterial({ map: sunTextures.map })
+        );
+        sunGroup.add(sunMesh);
+
+        // Differential rotation groups: Equatorial sunspots (~25.4 days) overtake Polar sunspots (~35 days)
+        const sunEqGroup = new THREE.Group();
+        const sunPoleGroup = new THREE.Group();
+        sunGroup.add(sunEqGroup);
+        sunGroup.add(sunPoleGroup);
+
+        function addSunspot(parentGroup, latDeg, lonDeg, size) {
+          const latRad = THREE.MathUtils.degToRad(latDeg);
+          const lonRad = THREE.MathUtils.degToRad(lonDeg);
+          const r = 4.43;
+          const pos = new THREE.Vector3(
+            r * Math.cos(latRad) * Math.cos(lonRad),
+            r * Math.sin(latRad),
+            r * Math.cos(latRad) * Math.sin(lonRad)
+          );
+          const spot = new THREE.Mesh(
+            new THREE.CircleGeometry(size, 20),
+            new THREE.MeshBasicMaterial({ color: 0x451a03, side: THREE.DoubleSide })
+          );
+          spot.position.copy(pos);
+          spot.lookAt(pos.clone().multiplyScalar(2));
+          parentGroup.add(spot);
+        }
+
+        // Equatorial sunspots (faster)
+        addSunspot(sunEqGroup, 6, 0, 0.28);
+        addSunspot(sunEqGroup, -8, 120, 0.24);
+        addSunspot(sunEqGroup, 4, 240, 0.26);
+        // High-latitude sunspots (slower)
+        addSunspot(sunPoleGroup, 42, 0, 0.25);
+        addSunspot(sunPoleGroup, -44, 130, 0.23);
+        addSunspot(sunPoleGroup, 40, 250, 0.24);
+
+        const sunCoronaSprite = new THREE.Sprite(
+          new THREE.SpriteMaterial({
+            map: sunTextures.coronaMap,
+            color: 0xffedd5,
+            transparent: true,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false
+          })
+        );
+        sunCoronaSprite.scale.set(18.5, 18.5, 1);
+        sunGroup.add(sunCoronaSprite);
+
+        const sunAxisGroup = new THREE.Group();
+        const sunAxisLine = new THREE.Line(
+          new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, -6.4, 0), new THREE.Vector3(0, 6.4, 0)]),
+          new THREE.LineBasicMaterial({ color: 0xfbbf24, transparent: true, opacity: 0.85 })
+        );
+        sunAxisGroup.add(sunAxisLine);
+        sunGroup.add(sunAxisGroup);
+
+        // =========================================================================
+        // 7. EARTH ORBIT (ELLIPTICAL WITH SUN AT ONE FOCUS), EARTH & MOON
+        // =========================================================================
+        const SCALE_PRESETS = {
+          educational: {
+            id: 'educational',
+            label: 'Skala Edukatif',
+            sunRadius: 4.2,
+            coronaScale: 18.5,
+            sunAxisLen: 6.2,
+            earthRadius: 2.0,
+            earthAxisLen: 3.25,
+            moonRadius: 0.62,
+            earthOrbitA: 26.0,
+            earthOrbitE: 0.24,
+            moonOrbitA: 6.0,
+            moonOrbitE: 0.22,
+            minCamDist: 4.2,
+            maxCamDist: 175
+          },
+          realistic: {
+            id: 'realistic',
+            label: 'Rasio Nyata',
+            // 1 satuan = 6.949,6 km (jari-jari Bulan 1.737,4 km = 0,25 satuan). Semua nilai = km / 6.949,6
+            sunRadius: 100.11,   // 695.700 km  (400,4x Bulan; 109,2x Bumi)
+            coronaScale: 440.0,
+            sunAxisLen: 140.0,
+            earthRadius: 0.9168, // 6.371 km (3,67x Bulan)
+            earthAxisLen: 1.65,
+            moonRadius: 0.25,    // R_m = 0.25
+            earthOrbitA: 21527.6, // 149.597.871 km = 1 SA (389x jarak Bumi-Bulan)
+            earthOrbitE: 0.0167,
+            moonOrbitA: 55.31,   // 384.400 km; perigee ~52,3 | apogee ~58,3 satuan
+            moonOrbitE: 0.0549,
+            minCamDist: 1.5,
+            maxCamDist: 65000
+          }
+        };
+
+        let currentScaleCfg = SCALE_PRESETS.educational;
+        let EARTH_ORBIT_A = currentScaleCfg.earthOrbitA;
+        let EARTH_ORBIT_E = currentScaleCfg.earthOrbitE;
+        const EARTH_PERIHELION_ANGLE = THREE.MathUtils.degToRad(282); // ~3 Januari (12 hari setelah Solstis 22 Des)
+
+        let MOON_ORBIT_A = currentScaleCfg.moonOrbitA;
+        let MOON_ORBIT_E = currentScaleCfg.moonOrbitE;
+
+        function getEarthOrbitRadius(angleRad) {
+          return (EARTH_ORBIT_A * (1 - EARTH_ORBIT_E * EARTH_ORBIT_E)) /
+            (1 + EARTH_ORBIT_E * Math.cos(angleRad - EARTH_PERIHELION_ANGLE));
+        }
+
+        function getEarthOrbitPosition(angleRad, targetVec) {
+          const r = getEarthOrbitRadius(angleRad);
+          const out = targetVec || new THREE.Vector3();
+          return out.set(Math.cos(angleRad) * r, 0, -Math.sin(angleRad) * r);
+        }
+
+        const earthOrbitRing = new THREE.Line(
+          new THREE.BufferGeometry(),
+          new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.45 })
+        );
+        scene.add(earthOrbitRing);
+
+        // Garis sumbu mayor (Perihelion - Matahari [Fokus 1] - Pusat Elips - Fokus 2 - Aphelion)
+        const earthApsidalGroup = new THREE.Group();
+        const earthApsidalLine = new THREE.Line(
+          new THREE.BufferGeometry(),
+          new THREE.LineDashedMaterial({
+            color: 0x64748b,
+            dashSize: 0.55,
+            gapSize: 0.35,
+            transparent: true,
+            opacity: 0.45
+          })
+        );
+        const earthPeriDot = new THREE.Mesh(
+          new THREE.SphereGeometry(0.30, 16, 16),
+          new THREE.MeshBasicMaterial({ color: 0xfb7185 })
+        );
+        const earthApheDot = new THREE.Mesh(
+          new THREE.SphereGeometry(0.30, 16, 16),
+          new THREE.MeshBasicMaterial({ color: 0x22d3ee })
+        );
+        const earthCenterDot = new THREE.Mesh(
+          new THREE.RingGeometry(0.14, 0.24, 20),
+          new THREE.MeshBasicMaterial({ color: 0x94a3b8, side: THREE.DoubleSide, transparent: true, opacity: 0.5 })
+        );
+        earthCenterDot.rotation.x = -Math.PI / 2;
+        const earthEmptyFocusDot = new THREE.Mesh(
+          new THREE.RingGeometry(0.24, 0.42, 28),
+          new THREE.MeshBasicMaterial({ color: 0xfbbf24, side: THREE.DoubleSide, transparent: true, opacity: 0.72 })
+        );
+        earthEmptyFocusDot.rotation.x = -Math.PI / 2;
+        const earthFocus1Ring = new THREE.Mesh(
+          new THREE.RingGeometry(5.1, 5.45, 48),
+          new THREE.MeshBasicMaterial({ color: 0xfbbf24, side: THREE.DoubleSide, transparent: true, opacity: 0.55 })
+        );
+        earthFocus1Ring.rotation.x = -Math.PI / 2;
+
+        earthApsidalGroup.add(earthApsidalLine);
+        earthApsidalGroup.add(earthPeriDot);
+        earthApsidalGroup.add(earthApheDot);
+        earthApsidalGroup.add(earthCenterDot);
+        earthApsidalGroup.add(earthEmptyFocusDot);
+        earthApsidalGroup.add(earthFocus1Ring);
+        scene.add(earthApsidalGroup);
+
+        const seasonMarkersGroup = new THREE.Group();
+        const seasonSpecs = [
+          { angle: 0, color: 0x34d399 },
+          { angle: Math.PI * 0.5, color: 0xfbbf24 },
+          { angle: Math.PI, color: 0xfb923c },
+          { angle: Math.PI * 1.5, color: 0x60a5fa }
+        ];
+        const seasonMarkerMeshes = seasonSpecs.map(function (s) {
+          const marker = new THREE.Mesh(
+            new THREE.SphereGeometry(0.32, 16, 16),
+            new THREE.MeshBasicMaterial({ color: s.color })
+          );
+          seasonMarkersGroup.add(marker);
+          return marker;
+        });
+        scene.add(seasonMarkersGroup);
+
+        function refreshEarthEllipseGeometry() {
+          const segments = 320;
+          const pts = [];
+          for (let i = 0; i <= segments; i++) {
+            const a = (i / segments) * Math.PI * 2;
+            pts.push(getEarthOrbitPosition(a));
+          }
+          earthOrbitRing.geometry.setFromPoints(pts);
+
+          const periPos = getEarthOrbitPosition(EARTH_PERIHELION_ANGLE);
+          const aphePos = getEarthOrbitPosition(EARTH_PERIHELION_ANGLE + Math.PI);
+          earthApsidalLine.geometry.setFromPoints([periPos, aphePos]);
+          const dashUnit = Math.max(0.55, EARTH_ORBIT_A * 0.02);
+          earthApsidalLine.material.dashSize = dashUnit;
+          earthApsidalLine.material.gapSize = dashUnit * 0.65;
+          earthApsidalLine.computeLineDistances();
+
+          const dotScale = Math.max(1, EARTH_ORBIT_A / 26.8 * 0.65);
+          earthPeriDot.position.copy(periPos);
+          earthPeriDot.scale.setScalar(dotScale);
+          earthApheDot.position.copy(aphePos);
+          earthApheDot.scale.setScalar(dotScale);
+
+          const cDist = EARTH_ORBIT_A * EARTH_ORBIT_E;
+          const toApheDir = aphePos.clone().normalize();
+          earthCenterDot.position.copy(toApheDir).multiplyScalar(cDist);
+          earthCenterDot.scale.setScalar(dotScale * 1.25);
+          earthEmptyFocusDot.position.copy(toApheDir).multiplyScalar(cDist * 2);
+          earthEmptyFocusDot.scale.setScalar(dotScale * 1.35);
+          earthFocus1Ring.scale.setScalar(currentScaleCfg.sunRadius / 4.2);
+
+          seasonSpecs.forEach(function (s, idx) {
+            seasonMarkerMeshes[idx].position.copy(getEarthOrbitPosition(s.angle));
+            seasonMarkerMeshes[idx].scale.setScalar(dotScale);
+          });
+        }
+        refreshEarthEllipseGeometry();
+
+        const earthOrbitGroup = new THREE.Group();
+        scene.add(earthOrbitGroup);
+
+        // Beacon ring around Earth when viewing from massive 400x distance so Earth stays easy to spot
+        const earthBeaconRing = new THREE.Mesh(
+          new THREE.RingGeometry(95, 118, 48),
+          new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide, transparent: true, opacity: 0.72 })
+        );
+        earthBeaconRing.visible = false;
+        earthOrbitGroup.add(earthBeaconRing);
+
+        // Earth Axial Tilt Group (23.44°) & Daily Spin Group
+        const earthTiltGroup = new THREE.Group();
+        earthTiltGroup.rotation.x = THREE.MathUtils.degToRad(23.44);
+        earthOrbitGroup.add(earthTiltGroup);
+
+        const earthSpinGroup = new THREE.Group();
+        earthTiltGroup.add(earthSpinGroup);
+
+        const earthTextures = createEarthTextures();
+        const earthMat = new THREE.MeshPhongMaterial({
+          map: earthTextures.map,
+          specularMap: earthTextures.specularMap,
+          specular: new THREE.Color(0x4b7bb5),
+          shininess: 22
+        });
+
+        // Subtle golden city lights on Earth's night hemisphere
+        earthMat.onBeforeCompile = function (shader) {
+          shader.uniforms.uNightMap = { value: earthTextures.nightMap };
+          shader.vertexShader = shader.vertexShader
+            .replace(
+              '#include <common>',
+              '#include <common>\nvarying vec3 vEarthWorldNormal;\nvarying vec3 vEarthWorldPos;'
+            )
+            .replace(
+              '#include <begin_vertex>',
+              '#include <begin_vertex>\nvEarthWorldNormal = normalize(mat3(modelMatrix) * objectNormal);\nvEarthWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;'
+            );
+          shader.fragmentShader = shader.fragmentShader
+            .replace(
+              '#include <common>',
+              '#include <common>\nuniform sampler2D uNightMap;\nvarying vec3 vEarthWorldNormal;\nvarying vec3 vEarthWorldPos;'
+            )
+            .replace(
+              '#include <dithering_fragment>',
+              [
+                'vec3 eToSun = normalize(-vEarthWorldPos);',
+                'float eNightFactor = smoothstep(0.08, -0.22, dot(normalize(vEarthWorldNormal), eToSun));',
+                'vec3 cityLights = texture2D(uNightMap, vUv).rgb * eNightFactor * 1.35;',
+                'gl_FragColor.rgb += cityLights;',
+                '#include <dithering_fragment>'
+              ].join('\n')
+            );
+        };
+
+        const earthMesh = new THREE.Mesh(new THREE.SphereGeometry(2.05, 64, 64), earthMat);
+        earthSpinGroup.add(earthMesh);
+
+        const earthCloudMesh = new THREE.Mesh(
+          new THREE.SphereGeometry(2.085, 64, 64),
+          new THREE.MeshLambertMaterial({
+            map: earthTextures.cloudMap,
+            transparent: true,
+            opacity: 0.55,
+            depthWrite: false
+          })
+        );
+        earthTiltGroup.add(earthCloudMesh);
+
+        const earthAtmosMesh = new THREE.Mesh(
+          new THREE.SphereGeometry(2.16, 64, 64),
+          new THREE.MeshBasicMaterial({
+            color: 0x38bdf8,
+            transparent: true,
+            opacity: 0.14,
+            side: THREE.BackSide,
+            depthWrite: false
+          })
+        );
+        earthTiltGroup.add(earthAtmosMesh);
+
+        const earthAxisGroup = new THREE.Group();
+        const earthAxisLine = new THREE.Line(
+          new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, -3.3, 0), new THREE.Vector3(0, 3.3, 0)]),
+          new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.85 })
+        );
+        earthAxisGroup.add(earthAxisLine);
+        earthTiltGroup.add(earthAxisGroup);
+
+        const indonesiaMarker = (function () {
+          const latRad = THREE.MathUtils.degToRad(-6.2);
+          const lonRad = THREE.MathUtils.degToRad(106.8);
+          const phi = Math.PI / 2 - latRad;
+          const theta = lonRad + Math.PI;
+          const r = 2.08;
+          const pos = new THREE.Vector3(
+            -r * Math.sin(phi) * Math.cos(theta),
+            r * Math.cos(phi),
+            r * Math.sin(phi) * Math.sin(theta)
+          );
+          const pinGroup = new THREE.Group();
+          pinGroup.position.copy(pos);
+          pinGroup.lookAt(pos.clone().multiplyScalar(2));
+
+          const dot = new THREE.Mesh(
+            new THREE.SphereGeometry(0.11, 16, 16),
+            new THREE.MeshBasicMaterial({ color: 0x10b981 })
+          );
+          const stem = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.025, 0.025, 0.45, 8),
+            new THREE.MeshBasicMaterial({ color: 0x34d399 })
+          );
+          stem.rotation.x = Math.PI / 2;
+          stem.position.z = 0.22;
+
+          pinGroup.add(dot);
+          pinGroup.add(stem);
+          earthSpinGroup.add(pinGroup);
+          return pinGroup;
+        })();
+
+        // =========================================================================
+        // 8. MOON ORBIT (ELLIPTICAL WITH EARTH AT ONE FOCUS & 5.14° INCLINATION)
+        // =========================================================================
+        const moonOrbitTiltGroup = new THREE.Group();
+        moonOrbitTiltGroup.rotation.order = 'YXZ';
+        moonOrbitTiltGroup.rotation.x = THREE.MathUtils.degToRad(5.14);
+        earthOrbitGroup.add(moonOrbitTiltGroup);
+
+        let moonPerigeeAngle = 0.35;
+
+        function getMoonOrbitRadius(orbitAngleRad) {
+          return (MOON_ORBIT_A * (1 - MOON_ORBIT_E * MOON_ORBIT_E)) /
+            (1 + MOON_ORBIT_E * Math.cos(orbitAngleRad - moonPerigeeAngle));
+        }
+
+        function getMoonLocalOrbitPoint(orbitAngleRad) {
+          const r = getMoonOrbitRadius(orbitAngleRad);
+          return new THREE.Vector3(Math.cos(orbitAngleRad) * r, 0, -Math.sin(orbitAngleRad) * r);
+        }
+
+        const moonOrbitRing = (function () {
+          const pts = [];
+          const segments = 160;
+          for (let i = 0; i <= segments; i++) {
+            const a = (i / segments) * Math.PI * 2;
+            pts.push(getMoonLocalOrbitPoint(a));
+          }
+          return new THREE.Line(
+            new THREE.BufferGeometry().setFromPoints(pts),
+            new THREE.LineBasicMaterial({ color: 0x94a3b8, transparent: true, opacity: 0.52 })
+          );
+        })();
+        moonOrbitTiltGroup.add(moonOrbitRing);
+
+        const moonPerigeeMarker = new THREE.Mesh(
+          new THREE.SphereGeometry(0.11, 14, 14),
+          new THREE.MeshBasicMaterial({ color: 0x34d399 })
+        );
+        const moonApogeeMarker = new THREE.Mesh(
+          new THREE.SphereGeometry(0.11, 14, 14),
+          new THREE.MeshBasicMaterial({ color: 0xa78bfa })
+        );
+        const moonApsidalLine = new THREE.Line(
+          new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]),
+          new THREE.LineDashedMaterial({
+            color: 0x64748b,
+            dashSize: 0.25,
+            gapSize: 0.18,
+            transparent: true,
+            opacity: 0.45
+          })
+        );
+        moonOrbitTiltGroup.add(moonPerigeeMarker);
+        moonOrbitTiltGroup.add(moonApogeeMarker);
+        moonOrbitTiltGroup.add(moonApsidalLine);
+
+        function refreshMoonEllipseGeometry() {
+          const segments = 160;
+          const pts = [];
+          for (let i = 0; i <= segments; i++) {
+            const a = (i / segments) * Math.PI * 2;
+            pts.push(getMoonLocalOrbitPoint(a));
+          }
+          moonOrbitRing.geometry.setFromPoints(pts);
+
+          const pPos = getMoonLocalOrbitPoint(moonPerigeeAngle);
+          const aPos = getMoonLocalOrbitPoint(moonPerigeeAngle + Math.PI);
+          const mScale = currentScaleCfg.moonRadius / 0.62;
+          moonPerigeeMarker.position.copy(pPos);
+          moonPerigeeMarker.scale.setScalar(mScale);
+          moonApogeeMarker.position.copy(aPos);
+          moonApogeeMarker.scale.setScalar(mScale);
+          moonApsidalLine.geometry.setFromPoints([pPos, aPos]);
+          moonApsidalLine.material.dashSize = 0.25 * (MOON_ORBIT_A / 5.95);
+          moonApsidalLine.material.gapSize = 0.18 * (MOON_ORBIT_A / 5.95);
+          moonApsidalLine.computeLineDistances();
+        }
+        refreshMoonEllipseGeometry();
+
+        const moonHolder = new THREE.Group();
+        earthOrbitGroup.add(moonHolder);
+
+        function setMoonPositionOnOrbit(orbitAngleRad) {
+          const localPos = getMoonLocalOrbitPoint(orbitAngleRad);
+          localPos.applyEuler(moonOrbitTiltGroup.rotation);
+          moonHolder.position.copy(localPos);
+        }
+
+        const moonTextures = createMoonTextures();
+        const moonUniforms = {
+          uPiPMode: { value: 0.0 },
+          uLunarBloodFactor: { value: 0.0 },
+          uLunarShadowOffset: { value: 0.0 }
+        };
+
+        const moonMat = new THREE.MeshPhongMaterial({
+          map: moonTextures.map,
+          bumpMap: moonTextures.bumpMap,
+          bumpScale: 0.04,
+          shininess: 4
+        });
+
+        moonMat.onBeforeCompile = function (shader) {
+          shader.uniforms.uPiPMode = moonUniforms.uPiPMode;
+          shader.uniforms.uLunarBloodFactor = moonUniforms.uLunarBloodFactor;
+          shader.uniforms.uLunarShadowOffset = moonUniforms.uLunarShadowOffset;
+
+          shader.vertexShader = shader.vertexShader
+            .replace(
+              '#include <common>',
+              '#include <common>\nvarying vec3 vMoonWorldNormal;\nvarying vec3 vMoonWorldPos;\nvarying vec3 vMoonViewNormal;\nvarying vec3 vMoonLocalPos;'
+            )
+            .replace(
+              '#include <begin_vertex>',
+              '#include <begin_vertex>\nvMoonLocalPos = position;\nvMoonWorldNormal = normalize(mat3(modelMatrix) * objectNormal);\nvMoonWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvMoonViewNormal = normalize(normalMatrix * objectNormal);'
+            );
+
+          shader.fragmentShader = shader.fragmentShader
+            .replace(
+              '#include <common>',
+              '#include <common>\nuniform float uPiPMode;\nuniform float uLunarBloodFactor;\nuniform float uLunarShadowOffset;\nvarying vec3 vMoonWorldNormal;\nvarying vec3 vMoonWorldPos;\nvarying vec3 vMoonViewNormal;\nvarying vec3 vMoonLocalPos;'
+            )
+            .replace(
+              '#include <dithering_fragment>',
+              [
+                'vec3 mNormW = normalize(vMoonWorldNormal);',
+                'vec3 mToSun = normalize(-vMoonWorldPos);',
+                'float mSunDot = dot(mNormW, mToSun);',
+                'vec3 baseAlbedo = texture2D(map, vUv).rgb;',
+                'float texLuma = dot(baseAlbedo, vec3(0.299, 0.587, 0.114));',
+                'float detailRelief = 0.80 + 0.30 * texLuma;',
+                'float crispLitMask = smoothstep(-0.025, 0.055, mSunDot);',
+                'vec3 stylizedBright = vec3(0.99, 0.98, 0.93) * detailRelief;',
+                'vec3 stylizedDark = vec3(0.12, 0.18, 0.30) * (0.76 + 0.34 * texLuma);',
+                'vec3 stylizedPhaseColor = mix(stylizedDark, stylizedBright, crispLitMask);',
+                'float rimFactor = pow(clamp(1.0 - abs(dot(normalize(vMoonViewNormal), vec3(0.0, 0.0, 1.0))), 0.0, 1.0), 3.0);',
+                'stylizedPhaseColor += vec3(0.38, 0.60, 0.95) * rimFactor * 0.38;',
+                'gl_FragColor.rgb = mix(gl_FragColor.rgb, stylizedPhaseColor, uPiPMode);',
+                'if (uLunarBloodFactor > 0.001) {',
+                '  float umbraMask = 1.0 - smoothstep(-0.14, 0.18, vMoonLocalPos.y + uLunarShadowOffset);',
+                '  float totalMask = mix(umbraMask, 1.0, step(0.85, uLunarBloodFactor));',
+                '  vec3 bloodTint = vec3(0.82, 0.22, 0.10) * (0.55 + 0.65 * texLuma);',
+                '  gl_FragColor.rgb = mix(gl_FragColor.rgb, bloodTint, clamp(uLunarBloodFactor * totalMask, 0.0, 0.92));',
+                '}',
+                '#include <dithering_fragment>'
+              ].join('\n')
+            );
+        };
+
+        const moonMesh = new THREE.Mesh(new THREE.SphereGeometry(0.62, 48, 48), moonMat);
+        moonMesh.rotation.y = -Math.PI / 2;
+        moonHolder.add(moonMesh);
+
+        const nearSideMarker = new THREE.Mesh(
+          new THREE.SphereGeometry(0.08, 12, 12),
+          new THREE.MeshBasicMaterial({ color: 0x818cf8 })
+        );
+        nearSideMarker.position.set(0, 0, 0.66);
+        moonHolder.add(nearSideMarker);
+
+        const tidalLockLine = new THREE.Line(
+          new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 0, MOON_ORBIT_A)]),
+          new THREE.LineDashedMaterial({
+            color: 0x34d399,
+            dashSize: 0.25,
+            gapSize: 0.18,
+            transparent: true,
+            opacity: 0.75
+          })
+        );
+        earthOrbitGroup.add(tidalLockLine);
+
+        // =========================================================================
+        // 9. 3D ECLIPSE SHADOW CONES (UMBRA & PENUMBRA) & SURFACE SHADOW PROJECTION
+        // =========================================================================
+        const eclipseGroup = new THREE.Group();
+        eclipseGroup.visible = false;
+        scene.add(eclipseGroup);
+
+        const unitConeGeo = new THREE.ConeGeometry(1, 1, 48, 1, true);
+        const umbraConeMesh = new THREE.Mesh(
+          unitConeGeo,
+          new THREE.MeshBasicMaterial({
+            color: 0x050814,
+            transparent: true,
+            opacity: 0.78,
+            side: THREE.DoubleSide,
+            depthWrite: false
+          })
+        );
+        const penumbraFrustumGeo = new THREE.CylinderGeometry(1, 1, 1, 48, 1, true);
+        const penumbraConeMesh = new THREE.Mesh(
+          penumbraFrustumGeo,
+          new THREE.MeshBasicMaterial({
+            color: 0x38bdf8,
+            transparent: true,
+            opacity: 0.14,
+            side: THREE.DoubleSide,
+            depthWrite: false
+          })
+        );
+        const umbraWireMesh = new THREE.Mesh(
+          new THREE.ConeGeometry(1, 1, 20, 1, true),
+          new THREE.MeshBasicMaterial({
+            color: 0xf59e0b,
+            transparent: true,
+            opacity: 0.22,
+            wireframe: true,
+            depthWrite: false
+          })
+        );
+
+        // Tangent boundary rays (4 Umbra converging rays + 4 Penumbra diverging rays = 8 segments = 16 vertices)
+        const tangentRaysGeo = new THREE.BufferGeometry();
+        tangentRaysGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(16 * 3), 3));
+        const tangentRaysLine = new THREE.LineSegments(
+          tangentRaysGeo,
+          new THREE.LineBasicMaterial({
+            color: 0xfbbf24,
+            transparent: true,
+            opacity: 0.68
+          })
+        );
+
+        // Glowing Umbra Tip Marker (Titik Ujung Umbra)
+        const umbraTipMarker = new THREE.Group();
+        const umbraTipCore = new THREE.Mesh(
+          new THREE.SphereGeometry(0.16, 16, 16),
+          new THREE.MeshBasicMaterial({ color: 0xfbbf24 })
+        );
+        const umbraTipRing = new THREE.Mesh(
+          new THREE.RingGeometry(0.24, 0.36, 24),
+          new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide, transparent: true, opacity: 0.85 })
+        );
+        umbraTipMarker.add(umbraTipCore);
+        umbraTipMarker.add(umbraTipRing);
+
+        eclipseGroup.add(penumbraConeMesh);
+        eclipseGroup.add(umbraConeMesh);
+        eclipseGroup.add(umbraWireMesh);
+        eclipseGroup.add(tangentRaysLine);
+        eclipseGroup.add(umbraTipMarker);
+
+        const earthShadowGroup = new THREE.Group();
+        earthShadowGroup.visible = false;
+        eclipseGroup.add(earthShadowGroup);
+
+        const surfacePenumbraMesh = new THREE.Mesh(
+          new THREE.CircleGeometry(1, 48),
+          new THREE.MeshBasicMaterial({
+            color: 0x0f172a,
+            transparent: true,
+            opacity: 0.46,
+            side: THREE.DoubleSide,
+            depthWrite: false
+          })
+        );
+        const surfaceUmbraMesh = new THREE.Mesh(
+          new THREE.CircleGeometry(1, 48),
+          new THREE.MeshBasicMaterial({
+            color: 0x02040a,
+            transparent: true,
+            opacity: 0.94,
+            side: THREE.DoubleSide,
+            depthWrite: false
+          })
+        );
+        surfaceUmbraMesh.position.z = 0.006;
+        earthShadowGroup.add(surfacePenumbraMesh);
+        earthShadowGroup.add(surfaceUmbraMesh);
+
+        const nodeLineMesh = new THREE.Line(
+          new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(-8.5, 0, 0), new THREE.Vector3(8.5, 0, 0)]),
+          new THREE.LineDashedMaterial({
+            color: 0xfbbf24,
+            dashSize: 0.4,
+            gapSize: 0.25,
+            transparent: true,
+            opacity: 0.85
+          })
+        );
+        nodeLineMesh.computeLineDistances();
+        eclipseGroup.add(nodeLineMesh);
+
+        // =========================================================================
+        // 10. SIMULATION STATE & DOM REFERENCES
+        // =========================================================================
+        const state = {
+          scaleMode: 'educational',
+          activeTopic: 0,
+          isDropdownOpen: false,
+          isPlaying: true,
+          speed: 1,
+          showOrbits: true,
+          showOrbitInfo: true,
+          showAxes: true,
+          showLabels: true,
+          isMateriOpen: false,
+          isFunFactOpen: false,
+          isPiPExpanded: false,
+          sunEqRotation: 0,
+          sunPoleRotation: 0,
+          earthOrbitAngle: 0.35,
+          earthRotation: 0.8,
+          moonOrbitAngle: Math.PI,
+          eclipsePreset: 'solar-total',
+          eclipseSweepPhase: 0,
+          eclipseManualMode: false,
+          eclipseManualOffset: 0
+        };
+
+        const cameraGoal = {
+          active: false,
+          pos: new THREE.Vector3(0, 26, 56),
+          target: new THREE.Vector3(0, 0, 0)
+        };
+        const prevTrackedTarget = new THREE.Vector3(0, 0, 0);
+        let hasTrackedTarget = false;
+        let focusEarthInSeasonView = false;
+
+        const elBtnScaleEdu = document.getElementById('btn-scale-edu');
+        const elBtnScaleReal = document.getElementById('btn-scale-real');
+        const elSubtitleStatus = document.getElementById('subtitle-status');
+        const elHudModeText = document.getElementById('hud-mode-text');
+        const elHudDatePhaseText = document.getElementById('hud-date-phase-text');
+        const elHudScaleDetailText = document.getElementById('hud-scale-detail-text');
+        const elWibCard = document.getElementById('wib-card');
+        const elWibPeriodBadge = document.getElementById('wib-period-badge');
+        const elWibTimeText = document.getElementById('wib-time-text');
+        const elWibSunStatus = document.getElementById('wib-sun-status');
+        const elWibDescText = document.getElementById('wib-desc-text');
+
+        const elPipFrame = document.getElementById('pip-frame');
+        const elPipSlot = document.getElementById('pip-viewport-slot');
+        const elPipSolarCanvas = document.getElementById('pip-solar-canvas');
+        const pipSolarCtx = elPipSolarCanvas.getContext('2d');
+        const elPipPhaseName = document.getElementById('pip-phase-name');
+        const elPipIllum = document.getElementById('pip-illum');
+        const elPipAngleText = document.getElementById('pip-angle-text');
+        const elPipLunarAge = document.getElementById('pip-lunar-age');
+        const elPipEclipseNote = document.getElementById('pip-eclipse-note');
+
+        const elTopicDropdownWrap = document.getElementById('topic-dropdown-wrap');
+        const elTopicDropdownBtn = document.getElementById('topic-dropdown-btn');
+        const elTopicDropdownLabel = document.getElementById('topic-dropdown-label');
+        const elTopicDropdownChevron = document.getElementById('topic-dropdown-chevron');
+        const elTopicDropdownMenu = document.getElementById('topic-dropdown-menu');
+
+        const elOrbitInfoCard = document.getElementById('orbit-info-card');
+        const elBtnToggleOrbitCardBody = document.getElementById('btn-toggle-orbit-card-body');
+        const elOrbitCardChevron = document.getElementById('orbit-card-chevron');
+        const elOrbitInfoCardBody = document.getElementById('orbit-info-card-body');
+
+        const elMateriDrawer = document.getElementById('materi-drawer');
+        const elMateriBadge = document.getElementById('materi-badge');
+        const elMateriTitle = document.getElementById('materi-title');
+        const elMateriContent = document.getElementById('materi-content');
+
+        const elFunFactDrawer = document.getElementById('funfact-drawer');
+        const elFunFactContent = document.getElementById('funfact-content');
+
+        const elQuickWrap = document.getElementById('quick-actions-wrap');
+        const elQuickLabel = document.getElementById('quick-actions-label');
+        const elQuickHint = document.getElementById('quick-actions-hint');
+        const elQuickBar = document.getElementById('quick-actions-bar');
+        const elEclipseTelemetryRow = document.getElementById('eclipse-telemetry-row');
+        const elTelUmbraLen = document.getElementById('tel-umbra-len');
+        const elTelEarthMoonDist = document.getElementById('tel-earth-moon-dist');
+        const elTelEclipseContact = document.getElementById('tel-eclipse-contact');
+        const elEclipseSliderRow = document.getElementById('eclipse-slider-row');
+        const elEclipseSlider = document.getElementById('eclipse-sweep-slider');
+        const elBtnEclipseAuto = document.getElementById('btn-eclipse-auto');
+
+        const labelSun = document.getElementById('label-sun');
+        const labelEarth = document.getElementById('label-earth');
+        const labelMoon = document.getElementById('label-moon');
+        const labelIndonesia = document.getElementById('label-indonesia');
+        const labelNearside = document.getElementById('label-nearside');
+        const labelFocus1 = document.getElementById('label-focus1');
+        const labelEllipseCenter = document.getElementById('label-ellipse-center');
+        const labelFocus2 = document.getElementById('label-focus2');
+        const labelPerihelion = document.getElementById('label-perihelion');
+        const labelAphelion = document.getElementById('label-aphelion');
+        const labelPerigee = document.getElementById('label-perigee');
+        const labelApogee = document.getElementById('label-apogee');
+        const labelUmbraTip = document.getElementById('label-umbra-tip');
+        const seasonLabels = [
+          document.getElementById('label-season-0'),
+          document.getElementById('label-season-1'),
+          document.getElementById('label-season-2'),
+          document.getElementById('label-season-3')
+        ];
+
+        // =========================================================================
+        // 11. UI RENDERERS (SEPARATE MATERI & FUN FACT DRAWERS, DROPDOWN, TOPICS)
+        // =========================================================================
+        function renderMateriDrawer() {
+          const data = TOPICS[state.activeTopic] || TOPICS[0];
+          elMateriBadge.textContent = data.badge;
+          elMateriTitle.textContent = data.title;
+
+          const hasSummary = data.summary && data.summary.trim().length > 0;
+          const hasStats = Array.isArray(data.stats) && data.stats.length > 0;
+          const hasPoints = Array.isArray(data.points) && data.points.length > 0;
+
+          if (!hasSummary && !hasStats && !hasPoints) {
+            elMateriContent.innerHTML =
+              '<div class="rounded-2xl border border-dashed border-sky-500/45 bg-slate-900/60 p-4 text-center space-y-2">' +
+              '<div class="inline-flex items-center justify-center w-10 h-10 rounded-full bg-sky-500/15 text-sky-300 text-lg font-bold">📝</div>' +
+              '<div class="text-xs sm:text-sm font-extrabold text-white">Ruang Materi: ' + data.title + '</div>' +
+              '<p class="text-xs text-slate-400 leading-relaxed">Bagian materi ini masih kosong dan sudah dipisahkan khusus untuk topik <strong>' + data.dropdownLabel + '</strong>. Silakan isi teks materi Anda pada objek <code class="text-sky-300 bg-slate-950 px-1.5 py-0.5 rounded">TOPICS[' + state.activeTopic + ']</code> di dalam kode.</p>' +
+              '</div>';
+            return;
+          }
+
+          let html = '';
+          if (hasSummary) {
+            html += '<p class="text-slate-200 leading-relaxed">' + data.summary + '</p>';
+          }
+          if (hasStats) {
+            html += '<div class="grid grid-cols-2 gap-2">';
+            data.stats.forEach(function (st) {
+              html +=
+                '<div class="bg-slate-900/90 border border-slate-800 rounded-xl p-2.5">' +
+                '<div class="text-[10px] text-slate-400 font-medium">' + st.label + '</div>' +
+                '<div class="text-xs sm:text-sm font-extrabold text-sky-300 mt-0.5">' + st.value + '</div>' +
+                '</div>';
+            });
+            html += '</div>';
+          }
+          if (hasPoints) {
+            html += '<div class="bg-slate-900/70 border border-slate-800/90 rounded-xl p-3 space-y-2">';
+            html += '<div class="text-xs font-bold text-white">Poin Materi:</div>';
+            html += '<ul class="space-y-1.5 text-xs text-slate-300 list-disc pl-4">';
+            data.points.forEach(function (pt) {
+              html += '<li>' + pt + '</li>';
+            });
+            html += '</ul></div>';
+          }
+          elMateriContent.innerHTML = html;
+        }
+
+        function renderFunFactDrawer() {
+          const orderedFacts = [];
+          FUN_FACTS.forEach(function (f) {
+            if (f.topicId === state.activeTopic) orderedFacts.push(f);
+          });
+          FUN_FACTS.forEach(function (f) {
+            if (f.topicId !== state.activeTopic) orderedFacts.push(f);
+          });
+
+          let html = '';
+          orderedFacts.forEach(function (fact) {
+            const isRelated = fact.topicId === state.activeTopic;
+            html +=
+              '<div class="bg-gradient-to-br from-slate-900 to-slate-950 border ' +
+              (isRelated ? 'border-amber-400/60' : 'border-slate-800') +
+              ' rounded-2xl p-3 shadow">' +
+              '<span class="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-400/40 mb-1.5">✨ ' + fact.tag + '</span>' +
+              '<h3 class="text-xs sm:text-sm font-extrabold text-white mb-1">' + fact.title + '</h3>' +
+              '<p class="text-xs text-slate-300 leading-relaxed">' + fact.desc + '</p>' +
+              '</div>';
+          });
+          elFunFactContent.innerHTML = html;
+        }
+
+        function setDropdownOpen(open) {
+          state.isDropdownOpen = open;
+          elTopicDropdownBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+          if (open) {
+            elTopicDropdownMenu.classList.remove('hidden');
+            elTopicDropdownChevron.style.transform = 'rotate(180deg)';
+          } else {
+            elTopicDropdownMenu.classList.add('hidden');
+            elTopicDropdownChevron.style.transform = 'rotate(0deg)';
+          }
+        }
+
+        function updatePlayPauseUI() {
+          const icon = document.getElementById('play-pause-icon');
+          const text = document.getElementById('play-pause-text');
+          const btn = document.getElementById('btn-play-pause');
+          if (state.isPlaying) {
+            icon.textContent = '⏸';
+            text.textContent = 'Jeda';
+            btn.className = 'px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-500 hover:bg-emerald-400 text-slate-950 transition flex items-center gap-1 shadow';
+          } else {
+            icon.textContent = '▶';
+            text.textContent = 'Putar';
+            btn.className = 'px-3 py-1.5 rounded-xl text-xs font-bold bg-amber-400 hover:bg-amber-300 text-slate-950 transition flex items-center gap-1 shadow';
+          }
+        }
+
+        function alignIndonesiaToLocalHour(targetHourWIB) {
+          const sunDir = earthOrbitGroup.position.clone().negate().normalize();
+          const sunAngleXZ = Math.atan2(sunDir.z, sunDir.x);
+          const hourOffset = ((targetHourWIB - 12) / 24) * Math.PI * 2;
+          const lonRad = THREE.MathUtils.degToRad(106.8);
+          state.earthRotation = -sunAngleXZ - lonRad + hourOffset;
+        }
+
+        function buildQuickActions() {
+          elQuickBar.innerHTML = '';
+          elEclipseSliderRow.classList.add('hidden');
+          elEclipseTelemetryRow.classList.add('hidden');
+
+          if (state.activeTopic === 2) {
+            elQuickWrap.classList.remove('hidden');
+            elQuickWrap.classList.add('flex');
+            elQuickLabel.textContent = 'Lompat ke Titik Musim (Revolusi Bumi):';
+            elQuickHint.textContent = 'Klik tanggal untuk mengunci kamera di titik orbit';
+
+            const seasons = [
+              { label: '🌱 21 Mar (Ekuinoks)', angle: 0 },
+              { label: '☀️ 21 Jun (Solstis Utara)', angle: Math.PI * 0.5 },
+              { label: '🍂 23 Sep (Ekuinoks)', angle: Math.PI },
+              { label: '❄️ 22 Des (Solstis Selatan)', angle: Math.PI * 1.5 }
+            ];
+            seasons.forEach(function (s) {
+              const btn = document.createElement('button');
+              btn.type = 'button';
+              btn.className = 'px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-900 hover:bg-sky-500 hover:text-slate-950 text-slate-200 border border-slate-700 transition whitespace-nowrap';
+              btn.textContent = s.label;
+              btn.addEventListener('click', function () {
+                state.earthOrbitAngle = s.angle;
+                state.isPlaying = false;
+                updatePlayPauseUI();
+                focusEarthInSeasonView = true;
+                const earthPos = getEarthOrbitPosition(s.angle);
+                earthOrbitGroup.position.copy(earthPos);
+                prevTrackedTarget.copy(earthPos);
+                hasTrackedTarget = true;
+
+                const eScale = currentScaleCfg.earthRadius / 2.05;
+                const toSun = earthPos.clone().negate().normalize();
+                const sideVec = new THREE.Vector3(-toSun.z, 0, toSun.x);
+                cameraGoal.pos
+                  .copy(earthPos)
+                  .addScaledVector(sideVec, 11.0 * eScale)
+                  .addScaledVector(toSun, -2.2 * eScale)
+                  .add(new THREE.Vector3(0, 3.8 * eScale, 0));
+                cameraGoal.target.copy(earthPos);
+                cameraGoal.active = true;
+              });
+              elQuickBar.appendChild(btn);
+            });
+          } else if (state.activeTopic === 3) {
+            elQuickWrap.classList.remove('hidden');
+            elQuickWrap.classList.add('flex');
+            elQuickLabel.textContent = 'Uji Waktu Lokal Indonesia (WIB):';
+            elQuickHint.textContent = 'Amati posisi Indonesia terhadap garis siang-malam';
+
+            const wibTimes = [
+              { label: '🌅 Pagi 06:00 WIB (Terbit)', hour: 6 },
+              { label: '☀️ Siang 12:00 WIB', hour: 12 },
+              { label: '🌇 Sore 18:00 WIB (Terbenam)', hour: 18 },
+              { label: '🌙 Malam 00:00 WIB', hour: 0 }
+            ];
+            wibTimes.forEach(function (t) {
+              const btn = document.createElement('button');
+              btn.type = 'button';
+              btn.className = 'px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-900 hover:bg-emerald-500 hover:text-slate-950 text-slate-200 border border-slate-700 transition whitespace-nowrap';
+              btn.textContent = t.label;
+              btn.addEventListener('click', function () {
+                alignIndonesiaToLocalHour(t.hour);
+                state.isPlaying = false;
+                updatePlayPauseUI();
+                const eScale = currentScaleCfg.earthRadius / 2.05;
+                const earthPos = earthOrbitGroup.position.clone();
+                const toSun = earthPos.clone().negate().normalize();
+                const side = new THREE.Vector3(-toSun.z, 0, toSun.x);
+                cameraGoal.pos.copy(earthPos).addScaledVector(toSun, 6.2 * eScale).addScaledVector(side, 4.8 * eScale).add(new THREE.Vector3(0, 2.2 * eScale, 0));
+                cameraGoal.target.copy(earthPos);
+                cameraGoal.active = true;
+              });
+              elQuickBar.appendChild(btn);
+            });
+          } else if (state.activeTopic === 5) {
+            elQuickWrap.classList.remove('hidden');
+            elQuickWrap.classList.add('flex');
+            elQuickLabel.textContent = 'Lompat ke 8 Fase Bulan:';
+            elQuickHint.textContent = 'Bandingkan posisi 3D dengan jendela kanan atas';
+
+            const phases = [
+              { label: '🌑 Bulan Baru', phaseAngle: 0 },
+              { label: '🌒 Sabit Awal', phaseAngle: Math.PI * 0.25 },
+              { label: '🌓 Perbani Awal', phaseAngle: Math.PI * 0.5 },
+              { label: '🌔 Cembung Awal', phaseAngle: Math.PI * 0.75 },
+              { label: '🌕 Bulan Purnama', phaseAngle: Math.PI },
+              { label: '🌖 Cembung Akhir', phaseAngle: Math.PI * 1.25 },
+              { label: '🌗 Perbani Akhir', phaseAngle: Math.PI * 1.5 },
+              { label: '🌘 Sabit Akhir', phaseAngle: Math.PI * 1.75 }
+            ];
+            phases.forEach(function (p) {
+              const btn = document.createElement('button');
+              btn.type = 'button';
+              btn.className = 'px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-slate-900 hover:bg-sky-500 hover:text-slate-950 text-slate-200 border border-slate-700 transition whitespace-nowrap';
+              btn.textContent = p.label;
+              btn.addEventListener('click', function () {
+                const sunDir = earthOrbitGroup.position.clone().negate().normalize();
+                const sunTheta = Math.atan2(-sunDir.z, sunDir.x);
+                state.moonOrbitAngle = sunTheta + p.phaseAngle;
+                state.isPlaying = false;
+                updatePlayPauseUI();
+              });
+              elQuickBar.appendChild(btn);
+            });
+          } else if (state.activeTopic === 6) {
+            elQuickWrap.classList.remove('hidden');
+            elQuickWrap.classList.add('flex');
+            elEclipseTelemetryRow.classList.remove('hidden');
+            elEclipseSliderRow.classList.remove('hidden');
+            elQuickLabel.textContent = 'Skenario Simulasi Gerhana:';
+            elQuickHint.textContent = 'Amati kerucut Umbra, Penumbra & Titik Ujung Umbra';
+
+            ECLIPSE_PRESETS.forEach(function (ep) {
+              const btn = document.createElement('button');
+              btn.type = 'button';
+              const isSelected = state.eclipsePreset === ep.id;
+              btn.className = isSelected
+                ? 'eclipse-preset-btn px-3 py-1.5 rounded-xl text-xs font-bold bg-amber-400 text-slate-950 border border-amber-200 shadow transition whitespace-nowrap'
+                : 'eclipse-preset-btn px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-900 hover:bg-amber-500/25 text-slate-200 border border-slate-700 transition whitespace-nowrap';
+              btn.textContent = ep.icon + ' ' + ep.label;
+              btn.addEventListener('click', function () {
+                state.eclipsePreset = ep.id;
+                state.eclipseManualMode = false;
+                state.eclipseSweepPhase = 0;
+                elEclipseSlider.value = '0';
+                buildQuickActions();
+                focusCameraOnTopic(6);
+              });
+              elQuickBar.appendChild(btn);
+            });
+          } else {
+            elQuickWrap.classList.add('hidden');
+            elQuickWrap.classList.remove('flex');
+          }
+        }
+
+        function focusCameraOnTopic(topicId) {
+          const earthPos = earthOrbitGroup.position.clone();
+          const toSun = earthPos.clone().negate().normalize();
+          const antiSun = earthPos.clone().normalize();
+          const side = new THREE.Vector3(-toSun.z, 0, toSun.x);
+          const isReal = state.scaleMode === 'realistic';
+          const eScale = currentScaleCfg.earthRadius / 2.05;
+          const mScale = MOON_ORBIT_A / 5.95;
+
+          if (topicId === 0) {
+            if (isReal) {
+              cameraGoal.pos.set(0, 15500, 34500);
+            } else {
+              cameraGoal.pos.set(0, 28, 58);
+            }
+            cameraGoal.target.set(0, 0, 0);
+          } else if (topicId === 1) {
+            if (isReal) {
+              cameraGoal.pos.set(0, 95, 390);
+            } else {
+              cameraGoal.pos.set(0, 4.5, 17.5);
+            }
+            cameraGoal.target.set(0, 0, 0);
+          } else if (topicId === 2) {
+            focusEarthInSeasonView = false;
+            if (isReal) {
+              cameraGoal.pos.set(0, 21500, 27500);
+            } else {
+              cameraGoal.pos.set(0, 38, 44);
+            }
+            cameraGoal.target.set(0, 0, 0);
+          } else if (topicId === 3) {
+            cameraGoal.pos.copy(earthPos).addScaledVector(toSun, 6.2 * eScale).addScaledVector(side, 5.2 * eScale).add(new THREE.Vector3(0, 2.4 * eScale, 0));
+            cameraGoal.target.copy(earthPos);
+          } else if (topicId === 4) {
+            cameraGoal.pos.copy(earthPos).addScaledVector(side, 13.5 * mScale).add(new THREE.Vector3(0, 9.5 * mScale, 0));
+            cameraGoal.target.copy(earthPos);
+          } else if (topicId === 5) {
+            cameraGoal.pos.copy(earthPos).addScaledVector(side, 14.5 * mScale).addScaledVector(toSun, -4.0 * mScale).add(new THREE.Vector3(0, 7.5 * mScale, 0));
+            cameraGoal.target.copy(earthPos);
+          } else if (topicId === 6) {
+            const isLunarScenario = state.eclipsePreset === 'lunar-total' || state.eclipsePreset === 'lunar-partial';
+            const aMoon = MOON_ORBIT_A;
+            if (isLunarScenario) {
+              // Matahari — Bumi — Bulan aligned: view from slightly beyond Moon looking past Earth toward Sun
+              cameraGoal.pos
+                .copy(earthPos)
+                .addScaledVector(side, aMoon * 0.72)
+                .addScaledVector(antiSun, aMoon * 2.15)
+                .add(new THREE.Vector3(0, aMoon * 0.24, 0));
+              cameraGoal.target.copy(earthPos).addScaledVector(antiSun, aMoon * 0.48);
+            } else {
+              // Matahari — Bulan — Bumi aligned: view Earth-Moon corridor from side-behind Earth with Sun visible in background
+              cameraGoal.pos
+                .copy(earthPos)
+                .addScaledVector(side, aMoon * 0.62)
+                .addScaledVector(antiSun, aMoon * 1.95)
+                .add(new THREE.Vector3(0, aMoon * 0.22, 0));
+              cameraGoal.target.copy(earthPos).addScaledVector(toSun, aMoon * 0.45);
+            }
+          }
+          cameraGoal.active = true;
+        }
+
+        function applyScaleMode(modeId) {
+          const cfg = SCALE_PRESETS[modeId] || SCALE_PRESETS.educational;
+          state.scaleMode = cfg.id;
+          currentScaleCfg = cfg;
+          EARTH_ORBIT_A = cfg.earthOrbitA;
+          EARTH_ORBIT_E = cfg.earthOrbitE;
+          MOON_ORBIT_A = cfg.moonOrbitA;
+          MOON_ORBIT_E = cfg.moonOrbitE;
+
+          if (cfg.id === 'realistic') {
+            elBtnScaleReal.className = 'px-2.5 py-1 rounded-lg text-[10px] sm:text-xs font-bold bg-amber-400 text-slate-950 transition whitespace-nowrap';
+            elBtnScaleEdu.className = 'px-2.5 py-1 rounded-lg text-[10px] sm:text-xs font-semibold text-slate-300 hover:text-white transition whitespace-nowrap';
+            sunLight.decay = 0.0;
+            sunLight.distance = 0;
+            sunLight.intensity = 2.35;
+          } else {
+            elBtnScaleEdu.className = 'px-2.5 py-1 rounded-lg text-[10px] sm:text-xs font-bold bg-sky-500 text-slate-950 transition whitespace-nowrap';
+            elBtnScaleReal.className = 'px-2.5 py-1 rounded-lg text-[10px] sm:text-xs font-semibold text-slate-300 hover:text-white transition whitespace-nowrap';
+            sunLight.decay = 0.35;
+            sunLight.distance = 320;
+            sunLight.intensity = 2.35;
+          }
+
+          document.getElementById('scale-card').classList.toggle('hidden', cfg.id !== 'realistic');
+
+          // Rescale Sun & Sunspots
+          const sunScale = cfg.sunRadius / 4.4;
+          sunMesh.scale.setScalar(sunScale);
+          sunEqGroup.scale.setScalar(sunScale);
+          sunPoleGroup.scale.setScalar(sunScale);
+          sunAxisLine.scale.setScalar(sunScale);
+          sunCoronaSprite.scale.set(cfg.coronaScale, cfg.coronaScale, 1);
+
+          // Rescale Earth & Indonesia Pin
+          const earthScale = cfg.earthRadius / 2.05;
+          earthMesh.scale.setScalar(earthScale);
+          earthCloudMesh.scale.setScalar(earthScale);
+          earthAtmosMesh.scale.setScalar(earthScale);
+          earthAxisLine.scale.setScalar(earthScale);
+          indonesiaMarker.scale.setScalar(earthScale);
+          indonesiaMarker.position.normalize().multiplyScalar(cfg.earthRadius + 0.03 * earthScale);
+
+          // Rescale Moon & Near-Side Marker
+          const moonScale = cfg.moonRadius / 0.62;
+          moonMesh.scale.setScalar(moonScale);
+          nearSideMarker.scale.setScalar(moonScale);
+          nearSideMarker.position.set(0, 0, cfg.moonRadius + 0.04 * moonScale);
+
+          // Update Orbits & Controls
+          refreshEarthEllipseGeometry();
+          refreshMoonEllipseGeometry();
+          const newEarthPos = getEarthOrbitPosition(state.earthOrbitAngle);
+          earthOrbitGroup.position.copy(newEarthPos);
+          setMoonPositionOnOrbit(state.moonOrbitAngle);
+
+          nodeLineMesh.scale.setScalar(MOON_ORBIT_A / 5.95);
+          nodeLineMesh.computeLineDistances();
+
+          earthBeaconRing.scale.setScalar(cfg.id === 'realistic' ? 3.8 : 1.0);
+
+          controls.minDistance = cfg.minCamDist;
+          controls.maxDistance = cfg.maxCamDist;
+
+          // Sync tracked target immediately so camera transition stays smooth
+          if (
+            state.activeTopic === 3 ||
+            state.activeTopic === 4 ||
+            state.activeTopic === 5 ||
+            state.activeTopic === 6 ||
+            (state.activeTopic === 2 && focusEarthInSeasonView)
+          ) {
+            prevTrackedTarget.copy(newEarthPos);
+            controls.target.copy(newEarthPos);
+          } else {
+            prevTrackedTarget.set(0, 0, 0);
+            controls.target.set(0, 0, 0);
+          }
+
+          focusCameraOnTopic(state.activeTopic);
+        }
+
+        elBtnScaleEdu.addEventListener('click', function () {
+          applyScaleMode('educational');
+        });
+        elBtnScaleReal.addEventListener('click', function () {
+          applyScaleMode('realistic');
+        });
+
+        function selectTopic(topicId) {
+          state.activeTopic = topicId;
+          focusEarthInSeasonView = false;
+          setDropdownOpen(false);
+
+          if (topicId === 6) {
+            // Place Earth on its elliptical orbit at exact semi-major axis distance r = a (26.0 in Mode 1, 22400.0 in Mode 2)
+            state.earthOrbitAngle = EARTH_PERIHELION_ANGLE + Math.acos(-EARTH_ORBIT_E);
+            const exactEarthPos = getEarthOrbitPosition(state.earthOrbitAngle);
+            earthOrbitGroup.position.copy(exactEarthPos);
+            prevTrackedTarget.copy(exactEarthPos);
+            hasTrackedTarget = true;
+          }
+
+          const data = TOPICS[topicId] || TOPICS[0];
+          elTopicDropdownLabel.textContent = data.dropdownLabel;
+
+          document.querySelectorAll('.topic-btn').forEach(function (btn) {
+            const id = Number(btn.getAttribute('data-topic'));
+            if (id === topicId) {
+              btn.className = id === 6
+                ? 'topic-btn active w-full text-left px-3 py-2 rounded-xl text-xs font-bold bg-amber-400 text-slate-950 transition'
+                : 'topic-btn active w-full text-left px-3 py-2 rounded-xl text-xs font-bold bg-sky-500 text-slate-950 transition';
+            } else {
+              btn.className = id === 6
+                ? 'topic-btn w-full text-left px-3 py-2 rounded-xl text-xs font-medium text-amber-200 hover:bg-amber-950/80 transition'
+                : 'topic-btn w-full text-left px-3 py-2 rounded-xl text-xs font-medium text-slate-200 hover:bg-slate-800 transition';
+            }
+          });
+
+          elSubtitleStatus.textContent = data.subtitle;
+
+          if (topicId === 3) {
+            elWibCard.classList.remove('hidden');
+          } else {
+            elWibCard.classList.add('hidden');
+          }
+
+          if (topicId === 5 || topicId === 6) {
+            elPipFrame.classList.remove('hidden');
+          } else {
+            elPipFrame.classList.add('hidden');
+          }
+
+          eclipseGroup.visible = topicId === 6;
+
+          buildQuickActions();
+          renderMateriDrawer();
+          if (state.isFunFactOpen) {
+            renderFunFactDrawer();
+          }
+          focusCameraOnTopic(topicId);
+        }
+
+        // =========================================================================
+        // 12. EVENT LISTENERS (DROPDOWN, SEPARATE DRAWERS, ORBIT INFO TOGGLE)
+        // =========================================================================
+        elTopicDropdownBtn.addEventListener('click', function (e) {
+          e.stopPropagation();
+          setDropdownOpen(!state.isDropdownOpen);
+        });
+
+        document.addEventListener('click', function (e) {
+          if (state.isDropdownOpen && !elTopicDropdownWrap.contains(e.target)) {
+            setDropdownOpen(false);
+          }
+        });
+
+        document.querySelectorAll('.topic-btn').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            selectTopic(Number(btn.getAttribute('data-topic')));
+          });
+        });
+
+        document.getElementById('btn-toggle-materi').addEventListener('click', function () {
+          state.isMateriOpen = !state.isMateriOpen;
+          if (state.isMateriOpen) {
+            state.isFunFactOpen = false;
+            elFunFactDrawer.classList.add('hidden');
+            elMateriDrawer.classList.remove('hidden');
+            renderMateriDrawer();
+          } else {
+            elMateriDrawer.classList.add('hidden');
+          }
+        });
+
+        document.getElementById('btn-close-materi').addEventListener('click', function () {
+          state.isMateriOpen = false;
+          elMateriDrawer.classList.add('hidden');
+        });
+
+        document.getElementById('btn-open-funfact').addEventListener('click', function () {
+          state.isFunFactOpen = !state.isFunFactOpen;
+          if (state.isFunFactOpen) {
+            state.isMateriOpen = false;
+            elMateriDrawer.classList.add('hidden');
+            elFunFactDrawer.classList.remove('hidden');
+            renderFunFactDrawer();
+          } else {
+            elFunFactDrawer.classList.add('hidden');
+          }
+        });
+
+        document.getElementById('btn-close-funfact').addEventListener('click', function () {
+          state.isFunFactOpen = false;
+          elFunFactDrawer.classList.add('hidden');
+        });
+
+        // =========================================================================
+        // PANDUAN & KUIS RINGAN (MINI GAME) — TAMBAHAN TANPA MENGUBAH MATERI
+        // =========================================================================
+        const elPanduanDrawer = document.getElementById('panduan-drawer');
+        const elQuizDrawer = document.getElementById('quiz-drawer');
+        const elQuizContent = document.getElementById('quiz-content');
+
+        state.isPanduanOpen = false;
+        state.isQuizOpen = false;
+
+        function closeAllRightDrawers() {
+          state.isMateriOpen = false;
+          state.isFunFactOpen = false;
+          state.isPanduanOpen = false;
+          state.isQuizOpen = false;
+          elMateriDrawer.classList.add('hidden');
+          elFunFactDrawer.classList.add('hidden');
+          elPanduanDrawer.classList.add('hidden');
+          elQuizDrawer.classList.add('hidden');
+        }
+
+        // Pastikan tombol Materi & Fun Fact juga menutup drawer Panduan & Kuis saat dibuka
+        document.getElementById('btn-toggle-materi').addEventListener('click', function () {
+          if (state.isMateriOpen) {
+            elPanduanDrawer.classList.add('hidden');
+            elQuizDrawer.classList.add('hidden');
+            state.isPanduanOpen = false;
+            state.isQuizOpen = false;
+          }
+        });
+        document.getElementById('btn-open-funfact').addEventListener('click', function () {
+          if (state.isFunFactOpen) {
+            elPanduanDrawer.classList.add('hidden');
+            elQuizDrawer.classList.add('hidden');
+            state.isPanduanOpen = false;
+            state.isQuizOpen = false;
+          }
+        });
+
+        document.getElementById('btn-open-panduan').addEventListener('click', function () {
+          const next = !state.isPanduanOpen;
+          closeAllRightDrawers();
+          state.isPanduanOpen = next;
+          if (next) elPanduanDrawer.classList.remove('hidden');
+        });
+        document.getElementById('btn-close-panduan').addEventListener('click', function () {
+          state.isPanduanOpen = false;
+          elPanduanDrawer.classList.add('hidden');
+        });
+
+        const QUIZ_QUESTIONS = [
+          {
+            q: 'Di bagian mana Matahari berotasi paling cepat?',
+            options: ['Kutub Utara', 'Kutub Selatan', 'Ekuator', 'Semua sama cepat'],
+            answer: 2,
+            exp: 'Matahari mengalami rotasi diferensial: ekuator berputar ~25 hari, sedangkan lintang tinggi/kutub ~29 hingga >30 hari.'
+          },
+          {
+            q: 'Apa penyebab utama pergantian musim di Bumi?',
+            options: ['Jarak Bumi ke Matahari yang berubah', 'Kemiringan sumbu rotasi Bumi 23,5°', 'Ukuran Bulan', 'Jumlah bintang'],
+            answer: 1,
+            exp: 'Kemiringan sumbu Bumi (oblikuitas) sebesar 23,5° mengubah sudut datang sinar matahari dan lama penyinaran sepanjang tahun.'
+          },
+          {
+            q: 'Kapan posisi Bumi berada paling dekat dengan Matahari (perihelion)?',
+            options: ['Awal Januari', 'Awal Juli', 'Akhir Maret', 'Akhir September'],
+            answer: 0,
+            exp: 'Perihelion (~147 juta km) terjadi di awal Januari, bertepatan dengan musim dingin di Belahan Bumi Utara.'
+          },
+          {
+            q: 'Berapa lama periode satu hari sideris (rotasi Bumi terhadap bintang)?',
+            options: ['24 jam pas', '23 jam 56 menit 4,09 detik', '25 jam', '12 jam'],
+            answer: 1,
+            exp: 'Satu hari surya rata-rata adalah 24 jam, lebih lama 3 menit 56,56 detik dibanding hari sideris.'
+          },
+          {
+            q: 'Mengapa permukaan Bulan yang sama selalu menghadap ke Bumi?',
+            options: ['Bulan tidak berotasi sama sekali', 'Karena penguncian pasang surut (tidal locking)', 'Bulan berbentuk datar', 'Karena cahaya Matahari'],
+            answer: 1,
+            exp: 'Periode rotasi Bulan sama persis dengan periode revolusinya (~27,3 hari) akibat penguncian pasang surut.'
+          },
+          {
+            q: 'Berapa lama satu siklus lengkap fase Bulan (bulan sinodis)?',
+            options: ['27,32 hari', '29,53 hari', '30,50 hari', '24,00 hari'],
+            answer: 1,
+            exp: 'Bulan sinodis dari bulan baru ke bulan baru berikutnya berlangsung selama 29,5306 hari.'
+          },
+          {
+            q: 'Pada fase Bulan apa pasang laut maksimum (spring tide) terjadi?',
+            options: ['Kuartal Pertama saja', 'Bulan Sabit', 'Bulan Baru dan Purnama', 'Kuartal Ketiga saja'],
+            answer: 2,
+            exp: 'Saat Bulan Baru dan Purnama, gaya gravitasi Matahari dan Bulan saling memperkuat karena berada satu garis lurus.'
+          },
+          {
+            q: 'Mengapa Bulan tampak berwarna merah saat Gerhana Bulan Total?',
+            options: ['Bulan terbakar', 'Pembiasan sinar merah oleh atmosfer Bumi', 'Pantulan warna Mars', 'Bayangan awan'],
+            answer: 1,
+            exp: 'Atmosfer Bumi menyaring sinar biru dan membiaskan cahaya gelombang panjang (merah) menuju bayangan umbra.'
+          }
+        ];
+
+        const quizState = {
+          index: 0,
+          score: 0,
+          answered: false,
+          selected: -1,
+          finished: false
+        };
+
+        function resetQuiz() {
+          quizState.index = 0;
+          quizState.score = 0;
+          quizState.answered = false;
+          quizState.selected = -1;
+          quizState.finished = false;
+          renderQuiz();
+        }
+
+        function renderQuiz() {
+          if (quizState.finished) {
+            const pct = Math.round((quizState.score / QUIZ_QUESTIONS.length) * 100);
+            const msg = pct >= 80 ? 'Hebat! Pengetahuan tata suryamu keren!' : (pct >= 50 ? 'Bagus! Coba lagi untuk skor sempurna.' : 'Santai, coba main lagi sambil lihat simulasi 3D!');
+            elQuizContent.innerHTML =
+              '<div class="bg-slate-900/90 border border-violet-500/40 rounded-2xl p-5 text-center space-y-3">' +
+              '<div class="text-4xl">🏆</div>' +
+              '<div class="text-base font-extrabold text-white">Kuis Selesai!</div>' +
+              '<div class="text-3xl font-extrabold text-violet-300">' + quizState.score + ' / ' + QUIZ_QUESTIONS.length + '</div>' +
+              '<div class="inline-block px-3 py-1 rounded-full text-xs font-bold bg-violet-500/20 text-violet-200 border border-violet-400/40">Skor: ' + pct + '%</div>' +
+              '<p class="text-xs text-slate-300">' + msg + '</p>' +
+              '<button id="btn-quiz-restart" type="button" class="w-full py-2.5 rounded-xl text-xs font-bold bg-violet-500 hover:bg-violet-400 text-slate-950 transition">Main Lagi</button>' +
+              '</div>';
+            document.getElementById('btn-quiz-restart').addEventListener('click', resetQuiz);
+            return;
+          }
+
+          const q = QUIZ_QUESTIONS[quizState.index];
+          let optsHtml = '';
+          q.options.forEach(function (opt, idx) {
+            let cls = 'quiz-opt w-full text-left px-3 py-2.5 rounded-xl text-xs font-semibold border transition ';
+            if (!quizState.answered) {
+              cls += 'bg-slate-900 hover:bg-slate-800 text-slate-200 border-slate-700';
+            } else if (idx === q.answer) {
+              cls += 'bg-emerald-500/25 text-emerald-200 border-emerald-400';
+            } else if (idx === quizState.selected) {
+              cls += 'bg-rose-500/25 text-rose-200 border-rose-400';
+            } else {
+              cls += 'bg-slate-900/50 text-slate-500 border-slate-800';
+            }
+            optsHtml += '<button type="button" data-idx="' + idx + '" class="' + cls + '">' + String.fromCharCode(65 + idx) + '. ' + opt + '</button>';
+          });
+
+          let feedbackHtml = '';
+          if (quizState.answered) {
+            const isCorrect = quizState.selected === q.answer;
+            feedbackHtml =
+              '<div class="rounded-xl p-3 border ' + (isCorrect ? 'bg-emerald-950/60 border-emerald-500/40 text-emerald-200' : 'bg-rose-950/60 border-rose-500/40 text-rose-200') + ' space-y-1">' +
+              '<div class="text-xs font-extrabold">' + (isCorrect ? '✅ Benar!' : '❌ Kurang tepat') + '</div>' +
+              '<p class="text-[11px] leading-relaxed text-slate-200">' + q.exp + '</p>' +
+              '</div>' +
+              '<button id="btn-quiz-next" type="button" class="w-full py-2.5 rounded-xl text-xs font-bold bg-violet-500 hover:bg-violet-400 text-slate-950 transition">' +
+              (quizState.index + 1 < QUIZ_QUESTIONS.length ? 'Soal Berikutnya →' : 'Lihat Skor Akhir') +
+              '</button>';
+          }
+
+          elQuizContent.innerHTML =
+            '<div class="flex items-center justify-between text-[11px] text-slate-400">' +
+            '<span class="font-bold text-violet-300">Soal ' + (quizState.index + 1) + ' / ' + QUIZ_QUESTIONS.length + '</span>' +
+            '<span class="font-bold text-emerald-300">Skor: ' + quizState.score + '</span>' +
+            '</div>' +
+            '<div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">' +
+            '<div class="h-full bg-violet-400 transition-all" style="width:' + Math.round(((quizState.index + 1) / QUIZ_QUESTIONS.length) * 100) + '%"></div>' +
+            '</div>' +
+            '<div class="bg-slate-900/80 border border-slate-800 rounded-2xl p-3.5 text-xs sm:text-sm font-bold text-white leading-snug">' + q.q + '</div>' +
+            '<div class="space-y-2">' + optsHtml + '</div>' +
+            feedbackHtml;
+
+          elQuizContent.querySelectorAll('.quiz-opt').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+              if (quizState.answered) return;
+              const picked = Number(btn.getAttribute('data-idx'));
+              quizState.selected = picked;
+              quizState.answered = true;
+              if (picked === q.answer) quizState.score += 1;
+              renderQuiz();
+            });
+          });
+
+          const nextBtn = document.getElementById('btn-quiz-next');
+          if (nextBtn) {
+            nextBtn.addEventListener('click', function () {
+              if (quizState.index + 1 < QUIZ_QUESTIONS.length) {
+                quizState.index += 1;
+                quizState.answered = false;
+                quizState.selected = -1;
+              } else {
+                quizState.finished = true;
+              }
+              renderQuiz();
+            });
+          }
+        }
+
+        document.getElementById('btn-open-quiz').addEventListener('click', function () {
+          const next = !state.isQuizOpen;
+          closeAllRightDrawers();
+          state.isQuizOpen = next;
+          if (next) {
+            elQuizDrawer.classList.remove('hidden');
+            renderQuiz();
+          }
+        });
+        document.getElementById('btn-close-quiz').addEventListener('click', function () {
+          state.isQuizOpen = false;
+          elQuizDrawer.classList.add('hidden');
+        });
+
+        elBtnToggleOrbitCardBody.addEventListener('click', function () {
+          const isHidden = elOrbitInfoCardBody.classList.contains('hidden');
+          if (isHidden) {
+            elOrbitInfoCardBody.classList.remove('hidden');
+            elOrbitCardChevron.textContent = '▾';
+          } else {
+            elOrbitInfoCardBody.classList.add('hidden');
+            elOrbitCardChevron.textContent = '▸';
+          }
+        });
+        function updateToggleChip(el, active, tone) {
+          if (active) {
+            el.className = tone === 'amber'
+              ? 'toggle-chip active px-2.5 py-1.5 rounded-xl text-[11px] font-semibold bg-amber-500/20 text-amber-200 border border-amber-400/50 transition'
+              : 'toggle-chip active px-2.5 py-1.5 rounded-xl text-[11px] font-semibold bg-sky-500/20 text-sky-200 border border-sky-400/50 transition';
+          } else {
+            el.className = 'toggle-chip px-2.5 py-1.5 rounded-xl text-[11px] font-semibold bg-slate-900 text-slate-400 border border-slate-700 transition';
+          }
+        }
+
+        document.getElementById('toggle-orbits').addEventListener('click', function () {
+          state.showOrbits = !state.showOrbits;
+          earthOrbitRing.visible = state.showOrbits;
+          moonOrbitRing.visible = state.showOrbits;
+          updateToggleChip(this, state.showOrbits, 'sky');
+        });
+
+        document.getElementById('toggle-orbit-info').addEventListener('click', function () {
+          state.showOrbitInfo = !state.showOrbitInfo;
+          earthApsidalGroup.visible = state.showOrbitInfo;
+          seasonMarkersGroup.visible = state.showOrbitInfo;
+          moonPerigeeMarker.visible = state.showOrbitInfo;
+          moonApogeeMarker.visible = state.showOrbitInfo;
+          moonApsidalLine.visible = state.showOrbitInfo;
+          if (state.showOrbitInfo) {
+            elOrbitInfoCard.classList.remove('hidden');
+          } else {
+            elOrbitInfoCard.classList.add('hidden');
+          }
+          updateToggleChip(this, state.showOrbitInfo, 'amber');
+        });
+
+        document.getElementById('toggle-axes').addEventListener('click', function () {
+          state.showAxes = !state.showAxes;
+          sunAxisGroup.visible = state.showAxes;
+          earthAxisGroup.visible = state.showAxes;
+          tidalLockLine.visible = state.showAxes;
+          nearSideMarker.visible = state.showAxes;
+          updateToggleChip(this, state.showAxes, 'sky');
+        });
+
+        document.getElementById('toggle-labels').addEventListener('click', function () {
+          state.showLabels = !state.showLabels;
+          updateToggleChip(this, state.showLabels, 'sky');
+        });
+
+        document.getElementById('btn-play-pause').addEventListener('click', function () {
+          state.isPlaying = !state.isPlaying;
+          updatePlayPauseUI();
+        });
+
+        const elSpeedSlider = document.getElementById('speed-slider');
+        const elSpeedValueBadge = document.getElementById('speed-value-badge');
+
+        function setSimulationSpeed(newSpeed) {
+          const clamped = Math.max(0.05, Math.min(20, Number(newSpeed) || 1));
+          state.speed = clamped;
+          if (elSpeedSlider) {
+            elSpeedSlider.value = String(clamped);
+          }
+          if (elSpeedValueBadge) {
+            elSpeedValueBadge.textContent = (clamped < 1 ? clamped.toFixed(2) : clamped.toFixed(1)) + 'x';
+          }
+          document.querySelectorAll('.speed-btn').forEach(function (b) {
+            const btnSpeed = parseFloat(b.getAttribute('data-speed'));
+            if (Math.abs(btnSpeed - clamped) < 0.001) {
+              b.className = 'speed-btn active px-2 py-0.5 rounded-lg text-[11px] font-bold bg-sky-500 text-slate-950';
+            } else {
+              b.className = 'speed-btn px-2 py-0.5 rounded-lg text-[11px] font-semibold text-slate-300 hover:text-white';
+            }
+          });
+        }
+
+        document.querySelectorAll('.speed-btn').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            setSimulationSpeed(parseFloat(btn.getAttribute('data-speed')) || 1);
+          });
+        });
+
+        if (elSpeedSlider) {
+          elSpeedSlider.addEventListener('input', function () {
+            setSimulationSpeed(parseFloat(elSpeedSlider.value));
+          });
+        }
+
+        document.getElementById('btn-reset-cam').addEventListener('click', function () {
+          focusCameraOnTopic(state.activeTopic);
+        });
+
+        document.getElementById('btn-pip-expand').addEventListener('click', function () {
+          state.isPiPExpanded = !state.isPiPExpanded;
+          if (state.isPiPExpanded) {
+            elPipFrame.classList.remove('w-[176px]');
+            elPipFrame.classList.add('w-[244px]');
+            elPipSlot.classList.remove('w-[176px]', 'h-[176px]');
+            elPipSlot.classList.add('w-[244px]', 'h-[244px]');
+          } else {
+            elPipFrame.classList.remove('w-[244px]');
+            elPipFrame.classList.add('w-[176px]');
+            elPipSlot.classList.remove('w-[244px]', 'h-[244px]');
+            elPipSlot.classList.add('w-[176px]', 'h-[176px]');
+          }
+        });
+
+        elEclipseSlider.addEventListener('input', function () {
+          state.eclipseManualMode = true;
+          state.eclipseManualOffset = (parseFloat(elEclipseSlider.value) / 100) * 0.42;
+        });
+
+        elBtnEclipseAuto.addEventListener('click', function () {
+          state.eclipseManualMode = false;
+        });
+
+        controls.addEventListener('start', function () {
+          cameraGoal.active = false;
+        });
+
+        window.addEventListener('resize', function () {
+          camera.aspect = window.innerWidth / window.innerHeight;
+          camera.updateProjectionMatrix();
+          renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        // =========================================================================
+        // 13. HELPER FUNCTIONS (CONE ALIGNMENT, SOLAR ECLIPSE 2D VIEW, LABELS)
+        // =========================================================================
+        function alignConeBetween(mesh, apexPos, basePos, baseRadius) {
+          // THREE.ConeGeometry has its pointed apex at +Y and circular base at -Y
+          const baseToApex = new THREE.Vector3().subVectors(apexPos, basePos);
+          const len = baseToApex.length();
+          if (len < 0.001) return;
+          mesh.position.copy(basePos).addScaledVector(baseToApex, 0.5);
+          mesh.scale.set(baseRadius, len, baseRadius);
+          mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), baseToApex.clone().normalize());
+        }
+
+        function alignPenumbraFrustum(mesh, startPos, startRadius, endPos, endRadius) {
+          const axisVec = new THREE.Vector3().subVectors(endPos, startPos);
+          const len = axisVec.length();
+          if (len < 0.001) return;
+          const posAttr = mesh.geometry.attributes.position;
+          const radialSegs = 48;
+          for (let i = 0; i <= radialSegs; i++) {
+            const theta = (i / radialSegs) * Math.PI * 2;
+            const cosT = Math.cos(theta);
+            const sinT = Math.sin(theta);
+            // Top ring (+0.5 Y -> startPos with startRadius)
+            posAttr.setXYZ(i, cosT * startRadius, 0.5, sinT * startRadius);
+            // Bottom ring (-0.5 Y -> endPos with endRadius)
+            const botIdx = radialSegs + 1 + i;
+            posAttr.setXYZ(botIdx, cosT * endRadius, -0.5, sinT * endRadius);
+          }
+          posAttr.needsUpdate = true;
+          mesh.position.copy(startPos).addScaledVector(axisVec, 0.5);
+          mesh.scale.set(1, len, 1);
+          mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), axisVec.clone().normalize());
+        }
+
+        function updateTangentBoundaryRays(occluderPos, occluderRadius, shadowAxisDir, umbraApexPos, penumbraEndPos, penumbraEndRadius) {
+          const refUp = Math.abs(shadowAxisDir.y) > 0.9 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0);
+          const ortho1 = new THREE.Vector3().crossVectors(shadowAxisDir, refUp).normalize();
+          const ortho2 = new THREE.Vector3().crossVectors(shadowAxisDir, ortho1).normalize();
+          const dirs = [
+            ortho1,
+            ortho1.clone().negate(),
+            ortho2,
+            ortho2.clone().negate()
+          ];
+
+          const posArr = tangentRaysLine.geometry.attributes.position.array;
+          let ptr = 0;
+          for (let i = 0; i < 4; i++) {
+            const d = dirs[i];
+            const rimStart = occluderPos.clone().addScaledVector(d, occluderRadius);
+            // Umbra converging boundary ray: rimStart -> umbraApexPos
+            posArr[ptr++] = rimStart.x;
+            posArr[ptr++] = rimStart.y;
+            posArr[ptr++] = rimStart.z;
+            posArr[ptr++] = umbraApexPos.x;
+            posArr[ptr++] = umbraApexPos.y;
+            posArr[ptr++] = umbraApexPos.z;
+
+            // Penumbra diverging boundary ray: rimStart -> penumbraEndPos + d * penumbraEndRadius
+            const rimEnd = penumbraEndPos.clone().addScaledVector(d, penumbraEndRadius);
+            posArr[ptr++] = rimStart.x;
+            posArr[ptr++] = rimStart.y;
+            posArr[ptr++] = rimStart.z;
+            posArr[ptr++] = rimEnd.x;
+            posArr[ptr++] = rimEnd.y;
+            posArr[ptr++] = rimEnd.z;
+          }
+          tangentRaysLine.geometry.attributes.position.needsUpdate = true;
+        }
+
+        function drawSolarEclipsePiPCanvas(moonOffsetRatio, moonToSunApparentRatio, isAnnular, isMissed) {
+          const rect = elPipSlot.getBoundingClientRect();
+          const dpr = Math.min(window.devicePixelRatio || 1, 2);
+          const cw = Math.max(120, Math.round(rect.width * dpr));
+          const ch = Math.max(120, Math.round(rect.height * dpr));
+          if (elPipSolarCanvas.width !== cw || elPipSolarCanvas.height !== ch) {
+            elPipSolarCanvas.width = cw;
+            elPipSolarCanvas.height = ch;
+          }
+
+          const ctx = pipSolarCtx;
+          ctx.clearRect(0, 0, cw, ch);
+
+          const cx = cw * 0.5;
+          const cy = ch * 0.5;
+          const sunR = cw * 0.23;
+          const moonR = sunR * moonToSunApparentRatio;
+
+          const alignment = Math.max(0, 1 - Math.abs(moonOffsetRatio) / 1.5);
+          const skyGrad = ctx.createRadialGradient(cx, cy, sunR * 0.4, cx, cy, cw * 0.72);
+          if (alignment > 0.75 && !isMissed) {
+            skyGrad.addColorStop(0, '#091126');
+            skyGrad.addColorStop(1, '#02040b');
+          } else {
+            skyGrad.addColorStop(0, '#1e3a8a');
+            skyGrad.addColorStop(1, '#081229');
+          }
+          ctx.fillStyle = skyGrad;
+          ctx.fillRect(0, 0, cw, ch);
+
+          // Corona glow during high totality
+          const coronaAlpha = isMissed ? 0.12 : 0.18 + Math.pow(alignment, 2.2) * 0.75;
+          const corGrad = ctx.createRadialGradient(cx, cy, sunR * 0.92, cx, cy, sunR * 2.15);
+          corGrad.addColorStop(0, 'rgba(254, 249, 195, ' + coronaAlpha + ')');
+          corGrad.addColorStop(0.45, 'rgba(251, 191, 36, ' + (coronaAlpha * 0.42) + ')');
+          corGrad.addColorStop(1, 'rgba(251, 191, 36, 0)');
+          ctx.fillStyle = corGrad;
+          ctx.beginPath();
+          ctx.arc(cx, cy, sunR * 2.15, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Sun disk
+          const sunGrad = ctx.createRadialGradient(cx, cy, sunR * 0.2, cx, cy, sunR);
+          sunGrad.addColorStop(0, '#ffffff');
+          sunGrad.addColorStop(0.75, '#fef08a');
+          sunGrad.addColorStop(1, '#f59e0b');
+          ctx.fillStyle = sunGrad;
+          ctx.beginPath();
+          ctx.arc(cx, cy, sunR, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Moon silhouette passing across Sun
+          const mx = cx + (isMissed ? 0 : moonOffsetRatio * sunR * 1.45);
+          const my = cy + (isMissed ? -sunR * 1.65 : moonOffsetRatio * sunR * 0.22);
+
+          ctx.fillStyle = '#050812';
+          ctx.beginPath();
+          ctx.arc(mx, my, moonR, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.strokeStyle = 'rgba(148, 163, 184, 0.38)';
+          ctx.lineWidth = 1.2 * dpr;
+          ctx.stroke();
+        }
+
+        const tmpProjVec = new THREE.Vector3();
+        function projectToScreen(worldPos, labelEl) {
+          if (!state.showLabels) {
+            labelEl.style.opacity = '0';
+            return;
+          }
+          tmpProjVec.copy(worldPos).project(camera);
+          if (tmpProjVec.z > 1) {
+            labelEl.style.opacity = '0';
+            return;
+          }
+          const x = (tmpProjVec.x * 0.5 + 0.5) * window.innerWidth;
+          const y = (-tmpProjVec.y * 0.5 + 0.5) * window.innerHeight;
+          labelEl.style.left = x + 'px';
+          labelEl.style.top = y + 'px';
+          labelEl.style.opacity = '1';
+        }
+
+        function getPhaseDetails(phaseRad) {
+          const deg = ((THREE.MathUtils.radToDeg(phaseRad) % 360) + 360) % 360;
+          const illumPct = Math.round(((1 - Math.cos(THREE.MathUtils.degToRad(deg))) / 2) * 100);
+          const ageDays = ((deg / 360) * 29.53).toFixed(1).replace('.', ',');
+          let name = 'Bulan Baru';
+          if (deg < 12 || deg >= 348) name = 'Bulan Baru';
+          else if (deg < 78) name = 'Sabit Awal';
+          else if (deg < 102) name = 'Perbani Awal';
+          else if (deg < 168) name = 'Cembung Awal';
+          else if (deg < 192) name = 'Bulan Purnama';
+          else if (deg < 258) name = 'Cembung Akhir';
+          else if (deg < 282) name = 'Perbani Akhir';
+          else name = 'Sabit Akhir';
+          return { deg: Math.round(deg), illumPct: illumPct, ageDays: ageDays, name: name };
+        }
+
+        function getSimulatedDateString(orbitAngleRad) {
+          const months = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+          const monthDays = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+          // Tanggal dihitung dari anomali rata-rata (luas sapuan sama per waktu sama) dengan e nyata 0,0167,
+          // sehingga Perihelion = 3 Jan, Ekuinoks/Solstis jatuh pada tanggal yang benar di kedua skala.
+          const e = 0.0167;
+          const nu = orbitAngleRad - EARTH_PERIHELION_ANGLE;
+          const E = 2 * Math.atan2(Math.sqrt(1 - e) * Math.sin(nu / 2), Math.sqrt(1 + e) * Math.cos(nu / 2));
+          const M = E - e * Math.sin(E);
+          const frac = (((M / (Math.PI * 2)) % 1) + 1) % 1;
+          const dayOfYear = Math.round(2 + frac * 365.25) % 365;
+          let rem = dayOfYear;
+          let m = 0;
+          while (rem >= monthDays[m]) {
+            rem -= monthDays[m];
+            m = (m + 1) % 12;
+          }
+          return (rem + 1) + ' ' + months[m];
+        }
+
+        // =========================================================================
+        // 14. MAIN ANIMATION & DUAL-VIEWPORT RENDER LOOP
+        // =========================================================================
+        const clock = new THREE.Clock();
+
+        function animate() {
+          requestAnimationFrame(animate);
+          const rawDt = clock.getDelta();
+          const dt = state.isPlaying ? Math.min(rawDt, 0.05) * state.speed : 0;
+
+          // 1. Update Sun Differential Rotation (Equator ~25.4 days faster than Poles ~35 days)
+          state.sunEqRotation += dt * 0.28;
+          state.sunPoleRotation += dt * 0.203;
+          sunEqGroup.rotation.y = state.sunEqRotation;
+          sunPoleGroup.rotation.y = state.sunPoleRotation;
+
+          // 2. Update Earth Orbit (Keplerian angular speed: faster near Perihelion, slower near Aphelion)
+          if (state.activeTopic !== 6) {
+            const currentEarthR = getEarthOrbitRadius(state.earthOrbitAngle);
+            const keplerFactor = Math.pow(EARTH_ORBIT_A / currentEarthR, 2);
+            state.earthOrbitAngle += dt * 0.065 * keplerFactor;
+          }
+          const earthPos = getEarthOrbitPosition(state.earthOrbitAngle);
+          earthOrbitGroup.position.copy(earthPos);
+
+          state.earthRotation += dt * 1.15;
+          earthSpinGroup.rotation.y = state.earthRotation;
+          earthCloudMesh.rotation.y = dt * 0.08 + earthCloudMesh.rotation.y;
+
+          // 3. Update Moon Orbit / Eclipse Scenario
+          moonUniforms.uLunarBloodFactor.value = 0.0;
+          moonUniforms.uLunarShadowOffset.value = 0.0;
+          moonHolder.scale.set(1, 1, 1);
+
+          const toSunDir = earthPos.clone().negate().normalize();
+          const sunThetaXZ = Math.atan2(-toSunDir.z, toSunDir.x);
+
+          if (state.activeTopic === 6) {
+            // Align Line of Nodes along Sun-Earth axis:
+            // Local +X of moonOrbitTiltGroup points along nodeYaw = (cos(nodeYaw), 0, -sin(nodeYaw))
+            const isMissed = state.eclipsePreset === 'no-eclipse';
+            const isSolar = state.eclipsePreset === 'solar-total' || state.eclipsePreset === 'solar-annular';
+            const isAnnular = state.eclipsePreset === 'solar-annular';
+            const isPartialLunar = state.eclipsePreset === 'lunar-partial';
+            const partialShift = isPartialLunar ? 0.14 : 0.0;
+
+            if (!state.eclipseManualMode && state.isPlaying) {
+              state.eclipseSweepPhase += dt * 0.9;
+            }
+            const sweepOffset = state.eclipseManualMode
+              ? state.eclipseManualOffset
+              : Math.sin(state.eclipseSweepPhase) * 0.22;
+
+            if (!state.eclipseManualMode) {
+              elEclipseSlider.value = String(Math.round((sweepOffset / 0.42) * 100));
+            }
+
+            // nodeYaw = sunThetaXZ aligns local +X (alpha = 0) directly toward the Sun (Matahari — Bulan — Bumi)
+            // and local -X (alpha = Math.PI) directly away from the Sun (Matahari — Bumi — Bulan)
+            const nodeYaw = isMissed ? sunThetaXZ + Math.PI * 0.5 : sunThetaXZ;
+            moonOrbitTiltGroup.rotation.y = nodeYaw;
+            nodeLineMesh.rotation.y = nodeYaw;
+
+            // Desired world azimuth of the Moon relative to Earth
+            const targetWorldAzimuth = (isSolar ? sunThetaXZ : sunThetaXZ + Math.PI) + sweepOffset + partialShift;
+            // Convert world azimuth to local orbital angle inside moonOrbitTiltGroup
+            const localOrbitAlpha = targetWorldAzimuth - nodeYaw;
+            state.moonOrbitAngle = targetWorldAzimuth;
+
+            // Align Moon's elliptical Perigee (closest) for Total Solar Eclipse and Apogee (farthest) for Annular Solar Eclipse
+            const targetPerigee = isAnnular ? localOrbitAlpha + Math.PI : localOrbitAlpha;
+            if (Math.abs(moonPerigeeAngle - targetPerigee) > 0.001) {
+              moonPerigeeAngle = targetPerigee;
+              refreshMoonEllipseGeometry();
+            }
+
+            setMoonPositionOnOrbit(localOrbitAlpha);
+
+            const moonWorldPos = new THREE.Vector3();
+            moonHolder.getWorldPosition(moonWorldPos);
+            const earthCenter = earthOrbitGroup.position.clone();
+            const earthMoonDist = moonWorldPos.distanceTo(earthCenter);
+            const sunRadiusNow = currentScaleCfg.sunRadius;
+            const earthRadiusNow = currentScaleCfg.earthRadius;
+            const moonRadiusNow = currentScaleCfg.moonRadius;
+
+            if (isSolar) {
+              elPipSolarCanvas.classList.remove('hidden');
+
+              // Pure 3D vector shadow computation from Sun center (0,0,0) through Moon center
+              const dSunMoon = moonWorldPos.length();
+              const shadowAxisDir = moonWorldPos.clone().normalize();
+              const physicalUmbraLen = (moonRadiusNow * dSunMoon) / Math.max(0.01, sunRadiusNow - moonRadiusNow);
+              const umbraApex = moonWorldPos.clone().addScaledVector(shadowAxisDir, physicalUmbraLen);
+
+              alignConeBetween(umbraConeMesh, umbraApex, moonWorldPos, moonRadiusNow);
+              alignConeBetween(umbraWireMesh, umbraApex, moonWorldPos, moonRadiusNow);
+
+              const penumbraDistOut = earthMoonDist + earthRadiusNow * 2.4;
+              const penumbraEndPos = moonWorldPos.clone().addScaledVector(shadowAxisDir, penumbraDistOut);
+              const penumbraEndRad = moonRadiusNow + penumbraDistOut * ((sunRadiusNow + moonRadiusNow) / dSunMoon);
+              alignPenumbraFrustum(penumbraConeMesh, moonWorldPos, moonRadiusNow, penumbraEndPos, penumbraEndRad);
+
+              updateTangentBoundaryRays(moonWorldPos, moonRadiusNow, shadowAxisDir, umbraApex, penumbraEndPos, penumbraEndRad);
+
+              // Position glowing Umbra Tip Marker
+              umbraTipMarker.visible = true;
+              umbraTipMarker.position.copy(umbraApex);
+              umbraTipMarker.scale.setScalar(moonRadiusNow / 0.25 * 0.85);
+              umbraTipRing.lookAt(camera.position);
+
+              // Exact ray-sphere intersection of shadow axis with Earth's sunward hemisphere
+              const mVec = moonWorldPos.clone().sub(earthCenter);
+              const tClosest = -mVec.dot(shadowAxisDir);
+              const closestPtOnAxis = moonWorldPos.clone().addScaledVector(shadowAxisDir, tClosest);
+              const perpDistToEarthCenter = closestPtOnAxis.distanceTo(earthCenter);
+
+              const penumbraAtEarth = moonRadiusNow + Math.max(0, tClosest) * ((sunRadiusNow + moonRadiusNow) / dSunMoon);
+              const hitsEarthSurface = !isMissed && tClosest > 0 && perpDistToEarthCenter < (earthRadiusNow + penumbraAtEarth);
+
+              let contactStatusText = 'Umbra Menyentuh Bumi (Total)';
+              if (isMissed) {
+                contactStatusText = 'Bayangan Meleset di Atas Bumi';
+              } else if (isAnnular) {
+                contactStatusText = 'Ujung Umbra di Ruang Kosong (Cincin)';
+              }
+
+              if (hitsEarthSurface) {
+                earthShadowGroup.visible = true;
+                const chordHalf = perpDistToEarthCenter < earthRadiusNow
+                  ? Math.sqrt(Math.max(0, earthRadiusNow * earthRadiusNow - perpDistToEarthCenter * perpDistToEarthCenter))
+                  : 0;
+                const tHit = Math.max(0.01, tClosest - chordHalf);
+                const hitPoint = moonWorldPos.clone().addScaledVector(shadowAxisDir, tHit);
+                const surfNormal = hitPoint.clone().sub(earthCenter).normalize();
+
+                earthShadowGroup.position.copy(earthCenter).addScaledVector(surfNormal, earthRadiusNow + 0.012 * (earthRadiusNow / 0.918));
+                earthShadowGroup.lookAt(earthShadowGroup.position.clone().add(surfNormal));
+
+                const penRadAtHit = moonRadiusNow + tHit * ((sunRadiusNow + moonRadiusNow) / dSunMoon);
+                const umbRadAtHit = moonRadiusNow * (1 - tHit / physicalUmbraLen);
+
+                surfacePenumbraMesh.scale.setScalar(Math.min(earthRadiusNow * 0.96, penRadAtHit));
+                if (umbRadAtHit > 0.002) {
+                  surfaceUmbraMesh.visible = true;
+                  surfaceUmbraMesh.scale.setScalar(Math.max(0.03 * (earthRadiusNow / 0.918), umbRadAtHit));
+                } else {
+                  surfaceUmbraMesh.visible = false;
+                }
+              } else {
+                earthShadowGroup.visible = false;
+              }
+
+              // Update Real-Time Eclipse Telemetry Readouts
+              elTelUmbraLen.textContent = physicalUmbraLen.toFixed(2).replace('.', ',') + ' unit';
+              const apsisTag = isMissed ? '' : (isAnnular ? ' (Apogee)' : ' (Perigee)');
+              elTelEarthMoonDist.textContent = earthMoonDist.toFixed(2).replace('.', ',') + ' unit' + apsisTag;
+              elTelEclipseContact.textContent = contactStatusText;
+
+              // Apparent angular radius ratio from Earth observer
+              const dSunEarth = earthCenter.length();
+              const thetaMoon = Math.atan(moonRadiusNow / Math.max(0.1, earthMoonDist));
+              const thetaSun = Math.atan(sunRadiusNow / Math.max(1, dSunEarth));
+              const apparentRatio = thetaMoon / thetaSun;
+
+              const offsetRatio = sweepOffset / 0.24;
+              drawSolarEclipsePiPCanvas(offsetRatio, apparentRatio, isAnnular, isMissed);
+
+              const presetObj = ECLIPSE_PRESETS.find(function (p) { return p.id === state.eclipsePreset; });
+              elPipPhaseName.textContent = presetObj ? presetObj.title : 'Gerhana Matahari';
+              elPipIllum.textContent = isMissed ? 'Meleset' : (isAnnular ? 'Cincin Api' : 'Totalitas');
+              elPipAngleText.textContent = 'Fase: Bulan Baru';
+              elPipLunarAge.textContent = isMissed ? 'Inklinasi 5,14°' : (isAnnular ? 'Di Apogee (Jauh)' : 'Di Perigee (Dekat)');
+              elPipEclipseNote.textContent = isMissed
+                ? 'Bayangan Bulan melintas di atas Bumi (tidak gerhana).'
+                : (isAnnular
+                    ? 'Ujung Umbra (' + physicalUmbraLen.toFixed(2).replace('.', ',') + ') berhenti sebelum Bumi (' + earthMoonDist.toFixed(2).replace('.', ',') + ').'
+                    : 'Bulan di Perigee: Umbra (' + physicalUmbraLen.toFixed(2).replace('.', ',') + ') menembus Bumi!');
+            } else {
+              // Lunar Eclipse (Umbra & Penumbra from Earth)
+              elPipSolarCanvas.classList.add('hidden');
+              earthShadowGroup.visible = false;
+
+              const dSunEarth = earthCenter.length();
+              const shadowAxisDir = earthCenter.clone().normalize();
+              const earthUmbraLen = (earthRadiusNow * dSunEarth) / Math.max(0.01, sunRadiusNow - earthRadiusNow);
+              const earthUmbraApex = earthCenter.clone().addScaledVector(shadowAxisDir, earthUmbraLen);
+
+              alignConeBetween(umbraConeMesh, earthUmbraApex, earthCenter, earthRadiusNow);
+              alignConeBetween(umbraWireMesh, earthUmbraApex, earthCenter, earthRadiusNow);
+
+              const penumbraDistOut = MOON_ORBIT_A * 1.85;
+              const earthPenumbraEndPos = earthCenter.clone().addScaledVector(shadowAxisDir, penumbraDistOut);
+              const earthPenumbraEndRad = earthRadiusNow + penumbraDistOut * ((sunRadiusNow + earthRadiusNow) / dSunEarth);
+              alignPenumbraFrustum(penumbraConeMesh, earthCenter, earthRadiusNow, earthPenumbraEndPos, earthPenumbraEndRad);
+
+              updateTangentBoundaryRays(earthCenter, earthRadiusNow, shadowAxisDir, earthUmbraApex, earthPenumbraEndPos, earthPenumbraEndRad);
+
+              umbraTipMarker.visible = true;
+              umbraTipMarker.position.copy(earthUmbraApex);
+              umbraTipMarker.scale.setScalar(earthRadiusNow / 0.918 * 1.15);
+              umbraTipRing.lookAt(camera.position);
+
+              const distFromCenter = Math.abs(sweepOffset + partialShift);
+              const inUmbraFactor = Math.max(0, 1 - distFromCenter / 0.26);
+              moonUniforms.uLunarBloodFactor.value = isPartialLunar ? Math.max(0.55, inUmbraFactor * 0.78) : inUmbraFactor * 0.95;
+              moonUniforms.uLunarShadowOffset.value = isPartialLunar ? -0.18 * (moonRadiusNow / 0.62) : 0.0;
+
+              elTelUmbraLen.textContent = earthUmbraLen.toFixed(1).replace('.', ',') + ' unit';
+              elTelEarthMoonDist.textContent = earthMoonDist.toFixed(2).replace('.', ',') + ' unit';
+              elTelEclipseContact.textContent = isPartialLunar ? 'Sebagian Bulan Masuk Umbra' : 'Bulan Masuk Penuh ke Umbra';
+
+              elPipPhaseName.textContent = isPartialLunar ? 'Gerhana Bulan Sebagian' : 'Gerhana Bulan Total';
+              elPipIllum.textContent = isPartialLunar ? 'Sebagian' : 'Blood Moon';
+              elPipAngleText.textContent = 'Fase: Purnama';
+              elPipLunarAge.textContent = 'Di Titik Node';
+              elPipEclipseNote.textContent = 'Atmosfer Bumi membiaskan cahaya merah ke permukaan Bulan.';
+            }
+          } else {
+            elPipSolarCanvas.classList.add('hidden');
+            earthShadowGroup.visible = false;
+            umbraTipMarker.visible = false;
+            moonOrbitTiltGroup.rotation.y = 0;
+            if (Math.abs(moonPerigeeAngle - 0.35) > 0.001) {
+              moonPerigeeAngle = 0.35;
+              refreshMoonEllipseGeometry();
+            }
+            const currentMoonR = getMoonOrbitRadius(state.moonOrbitAngle);
+            const moonKeplerFactor = Math.pow(MOON_ORBIT_A / currentMoonR, 2);
+            state.moonOrbitAngle += dt * 0.48 * moonKeplerFactor;
+            setMoonPositionOnOrbit(state.moonOrbitAngle);
+          }
+
+          // Tidal locking: Moon always faces Earth
+          moonHolder.lookAt(earthOrbitGroup.position);
+          tidalLockLine.geometry.setFromPoints([new THREE.Vector3(0, 0, 0), moonHolder.position.clone()]);
+          tidalLockLine.computeLineDistances();
+
+          // 4. Camera Tracking (keeps moving target centered when user orbits camera)
+          let desiredTrackTarget = new THREE.Vector3(0, 0, 0);
+          if (
+            state.activeTopic === 3 ||
+            state.activeTopic === 4 ||
+            state.activeTopic === 5 ||
+            state.activeTopic === 6 ||
+            (state.activeTopic === 2 && focusEarthInSeasonView)
+          ) {
+            desiredTrackTarget.copy(earthOrbitGroup.position);
+          }
+
+          if (!hasTrackedTarget) {
+            prevTrackedTarget.copy(desiredTrackTarget);
+            hasTrackedTarget = true;
+          } else if (!cameraGoal.active) {
+            const deltaMove = new THREE.Vector3().subVectors(desiredTrackTarget, prevTrackedTarget);
+            camera.position.add(deltaMove);
+            controls.target.add(deltaMove);
+            prevTrackedTarget.copy(desiredTrackTarget);
+          }
+
+          if (cameraGoal.active) {
+            camera.position.lerp(cameraGoal.pos, 0.1);
+            controls.target.lerp(cameraGoal.target, 0.1);
+            prevTrackedTarget.copy(controls.target);
+            if (camera.position.distanceTo(cameraGoal.pos) < 0.08 && controls.target.distanceTo(cameraGoal.target) < 0.08) {
+              camera.position.copy(cameraGoal.pos);
+              controls.target.copy(cameraGoal.target);
+              prevTrackedTarget.copy(cameraGoal.target);
+              cameraGoal.active = false;
+            }
+          }
+          controls.update();
+
+          // 5. Update WIB Local Time & Telemetry HUD
+          const indoWorldPos = new THREE.Vector3();
+          indonesiaMarker.getWorldPosition(indoWorldPos);
+          const indoRadial = indoWorldPos.clone().sub(earthOrbitGroup.position).normalize();
+          const sunVec = earthOrbitGroup.position.clone().negate().normalize();
+          const rotTangent = new THREE.Vector3(0, 1, 0).cross(indoRadial).normalize();
+
+          const cosSolar = indoRadial.dot(sunVec);
+          const sinSolar = rotTangent.dot(sunVec);
+          const solarAngle = Math.atan2(sinSolar, cosSolar);
+          const wibFloatHours = (((12 - (solarAngle / (Math.PI * 2)) * 24) % 24) + 24) % 24;
+          const hh = Math.floor(wibFloatHours);
+          const mm = Math.floor((wibFloatHours - hh) * 60);
+          const timeFormatted = String(hh).padStart(2, '0') + ':' + String(mm).padStart(2, '0') + ' WIB';
+
+          elWibTimeText.textContent = timeFormatted;
+          if (hh >= 5 && hh < 10) {
+            elWibPeriodBadge.textContent = 'Pagi';
+            elWibPeriodBadge.className = 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-200 border border-emerald-400/40';
+            elWibSunStatus.textContent = 'Matahari Terbit (Timur)';
+          } else if (hh >= 10 && hh < 15) {
+            elWibPeriodBadge.textContent = 'Siang';
+            elWibPeriodBadge.className = 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/20 text-amber-200 border border-amber-400/40';
+            elWibSunStatus.textContent = 'Matahari Tinggi';
+          } else if (hh >= 15 && hh < 19) {
+            elWibPeriodBadge.textContent = 'Sore';
+            elWibPeriodBadge.className = 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-orange-500/20 text-orange-200 border border-orange-400/40';
+            elWibSunStatus.textContent = 'Matahari Terbenam (Barat)';
+          } else {
+            elWibPeriodBadge.textContent = 'Malam';
+            elWibPeriodBadge.className = 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/20 text-indigo-200 border border-indigo-400/40';
+            elWibSunStatus.textContent = 'Membelakangi Matahari';
+          }
+
+          const relPhaseRad = state.moonOrbitAngle - sunThetaXZ;
+          const phaseInfo = getPhaseDetails(relPhaseRad);
+          const dateStr = getSimulatedDateString(state.earthOrbitAngle);
+
+          const modeNames = {
+            0: 'Semua Sistem',
+            1: '1. Rotasi Matahari',
+            2: '2. Revolusi Bumi',
+            3: '3. Rotasi Bumi (WIB)',
+            4: '4. Rotasi & Revolusi Bulan',
+            5: '5. Fase Bulan',
+            6: '6. Simulasi Gerhana'
+          };
+          elHudModeText.textContent =
+            'Mode: ' + (modeNames[state.activeTopic] || 'Semua Sistem') + ' • ' + currentScaleCfg.label;
+          elHudDatePhaseText.textContent = 'Tanggal: ' + dateStr + ' • Fase: ' + phaseInfo.name;
+          elHudScaleDetailText.textContent =
+            state.scaleMode === 'realistic'
+              ? 'Matahari 400× Bulan • Jarak 389× • Sudut ±0,52°'
+              : 'Orbit Elips • Poros: 23,44° • Bulan: 5,14°';
+
+          // Show Earth beacon indicator when viewing from far away in 400x Real Ratio Mode
+          if (state.scaleMode === 'realistic' && (state.activeTopic === 0 || (state.activeTopic === 2 && !focusEarthInSeasonView))) {
+            earthBeaconRing.visible = true;
+            earthBeaconRing.lookAt(camera.position);
+          } else {
+            earthBeaconRing.visible = false;
+          }
+
+          if (state.activeTopic === 5) {
+            elPipPhaseName.textContent = phaseInfo.name;
+            elPipIllum.textContent = phaseInfo.illumPct + '%';
+            elPipAngleText.textContent = 'Sudut: ' + phaseInfo.deg + '°';
+            elPipLunarAge.textContent = phaseInfo.ageDays + ' hr';
+            elPipEclipseNote.textContent = 'Terang: Sinar Matahari • Gelap: Bayangan';
+          }
+
+          // 6. Update Floating 3D CSS Labels
+          const eLabelScale = currentScaleCfg.earthRadius / 2.05;
+          const mLabelScale = currentScaleCfg.moonRadius / 0.62;
+          projectToScreen(new THREE.Vector3(0, currentScaleCfg.sunRadius * 1.4, 0), labelSun);
+          projectToScreen(earthOrbitGroup.position.clone().add(new THREE.Vector3(0, 2.7 * eLabelScale, 0)), labelEarth);
+
+          const moonLabelPos = new THREE.Vector3();
+          moonHolder.getWorldPosition(moonLabelPos);
+          projectToScreen(moonLabelPos.add(new THREE.Vector3(0, 1.0 * mLabelScale, 0)), labelMoon);
+
+          if (state.activeTopic === 3) {
+            projectToScreen(indoWorldPos.clone().add(new THREE.Vector3(0, 0.35 * eLabelScale, 0)), labelIndonesia);
+          } else {
+            labelIndonesia.style.opacity = '0';
+          }
+
+          if (state.activeTopic === 4) {
+            const nearWorld = new THREE.Vector3();
+            nearSideMarker.getWorldPosition(nearWorld);
+            projectToScreen(nearWorld.clone().add(new THREE.Vector3(0, -0.55 * mLabelScale, 0)), labelNearside);
+          } else {
+            labelNearside.style.opacity = '0';
+          }
+
+          const showSeasonLabels =
+            state.showLabels &&
+            state.showOrbitInfo &&
+            (state.activeTopic === 0 || state.activeTopic === 2);
+          seasonSpecs.forEach(function (s, idx) {
+            const lbl = seasonLabels[idx];
+            if (!lbl) return;
+            if (!showSeasonLabels) {
+              lbl.style.opacity = '0';
+              return;
+            }
+            const markerPos = getEarthOrbitPosition(s.angle);
+            markerPos.y = -0.55 * eLabelScale;
+            projectToScreen(markerPos, lbl);
+          });
+
+          const showApsidalEarthLabels =
+            state.showLabels &&
+            state.showOrbitInfo &&
+            (state.activeTopic === 0 || state.activeTopic === 2);
+          if (showApsidalEarthLabels) {
+            projectToScreen(new THREE.Vector3(0, -1.1 * eLabelScale, 0), labelFocus1);
+            projectToScreen(earthCenterDot.position.clone().add(new THREE.Vector3(0, -0.7 * eLabelScale, 0)), labelEllipseCenter);
+            projectToScreen(earthEmptyFocusDot.position.clone().add(new THREE.Vector3(0, -0.7 * eLabelScale, 0)), labelFocus2);
+
+            const periPos = getEarthOrbitPosition(EARTH_PERIHELION_ANGLE);
+            periPos.y = 0.65 * eLabelScale;
+            projectToScreen(periPos, labelPerihelion);
+
+            const aphePos = getEarthOrbitPosition(EARTH_PERIHELION_ANGLE + Math.PI);
+            aphePos.y = 0.65 * eLabelScale;
+            projectToScreen(aphePos, labelAphelion);
+          } else {
+            labelFocus1.style.opacity = '0';
+            labelEllipseCenter.style.opacity = '0';
+            labelFocus2.style.opacity = '0';
+            labelPerihelion.style.opacity = '0';
+            labelAphelion.style.opacity = '0';
+          }
+
+          const showApsidalMoonLabels =
+            state.showLabels &&
+            state.showOrbitInfo &&
+            (state.activeTopic === 4 || state.activeTopic === 6);
+          if (showApsidalMoonLabels) {
+            const perigeeWorld = new THREE.Vector3();
+            moonPerigeeMarker.getWorldPosition(perigeeWorld);
+            perigeeWorld.y -= 0.35 * mLabelScale;
+            projectToScreen(perigeeWorld, labelPerigee);
+
+            const apogeeWorld = new THREE.Vector3();
+            moonApogeeMarker.getWorldPosition(apogeeWorld);
+            apogeeWorld.y -= 0.35 * mLabelScale;
+            projectToScreen(apogeeWorld, labelApogee);
+          } else {
+            labelPerigee.style.opacity = '0';
+            labelApogee.style.opacity = '0';
+          }
+
+          if (state.showLabels && state.showOrbitInfo && state.activeTopic === 6 && umbraTipMarker.visible) {
+            projectToScreen(umbraTipMarker.position.clone().add(new THREE.Vector3(0, 0.35 * (currentScaleCfg.earthRadius / 0.918), 0)), labelUmbraTip);
+          } else {
+            labelUmbraTip.style.opacity = '0';
+          }
+
+          // 7. Primary Full-Screen Render Pass
+          renderer.setScissorTest(false);
+          renderer.setViewport(0, 0, window.innerWidth, window.innerHeight);
+          renderer.clear();
+          moonUniforms.uPiPMode.value = 0.0;
+          pipSunDirLight.intensity = 0.0;
+          renderer.render(scene, camera);
+
+          // 8. Secondary High-DPI PiP Viewport Render Pass ("Tampilan dari Bumi")
+          if ((state.activeTopic === 5 || (state.activeTopic === 6 && elPipSolarCanvas.classList.contains('hidden'))) && !elPipFrame.classList.contains('hidden')) {
+            const slotRect = elPipSlot.getBoundingClientRect();
+            if (slotRect.width > 10 && slotRect.height > 10) {
+              const vpX = Math.round(slotRect.left);
+              const vpY = Math.round(window.innerHeight - slotRect.bottom);
+              const vpW = Math.round(slotRect.width);
+              const vpH = Math.round(slotRect.height);
+
+              const moonWorld = new THREE.Vector3();
+              moonHolder.getWorldPosition(moonWorld);
+              const earthWorld = earthOrbitGroup.position.clone();
+              const earthToMoonVec = moonWorld.clone().sub(earthWorld);
+              const earthToMoonDist = earthToMoonVec.length();
+              const earthToMoonDir = earthToMoonVec.clone().normalize();
+
+              // Wide-calibrated observer camera at 1.35 * R_earth: Moon fills max ~55% of viewport at Perigee so 100% is never cropped
+              const observerOffsetFromEarth = 1.35 * currentScaleCfg.earthRadius;
+              const dPerigee = MOON_ORBIT_A * (1 - MOON_ORBIT_E);
+              const dPerigeeCam = Math.max(currentScaleCfg.moonRadius * 2.2, dPerigee - observerOffsetFromEarth);
+              const perigeeFillFraction = 0.55;
+              const calibratedFovDeg = 2 * THREE.MathUtils.radToDeg(
+                Math.atan(currentScaleCfg.moonRadius / (perigeeFillFraction * dPerigeeCam))
+              );
+
+              pipCamera.fov = calibratedFovDeg;
+              pipCamera.aspect = vpW / vpH;
+              pipCamera.updateProjectionMatrix();
+              pipCamera.position.copy(earthWorld).addScaledVector(earthToMoonDir, observerOffsetFromEarth);
+              pipCamera.lookAt(moonWorld);
+
+              // Temporarily hide helper overlays & Earth clouds/atmosphere for a crystal-clear lunar view
+              const prevClouds = earthCloudMesh.visible;
+              const prevAtmos = earthAtmosMesh.visible;
+              const prevEclipse = eclipseGroup.visible;
+              const prevTidal = tidalLockLine.visible;
+              const prevNear = nearSideMarker.visible;
+              const prevMoonRing = moonOrbitRing.visible;
+              const prevPerigee = moonPerigeeMarker.visible;
+              const prevApogee = moonApogeeMarker.visible;
+              const prevMoonApsidal = moonApsidalLine.visible;
+
+              earthCloudMesh.visible = false;
+              earthAtmosMesh.visible = false;
+              eclipseGroup.visible = false;
+              tidalLockLine.visible = false;
+              nearSideMarker.visible = false;
+              moonOrbitRing.visible = false;
+              moonPerigeeMarker.visible = false;
+              moonApogeeMarker.visible = false;
+              moonApsidalLine.visible = false;
+
+              if (state.activeTopic === 5) {
+                moonUniforms.uPiPMode.value = 1.0;
+              } else {
+                moonUniforms.uPiPMode.value = 0.35;
+                pipSunDirLight.position.copy(earthWorld).addScaledVector(toSunDir, 20);
+                pipSunDirLight.target.position.copy(moonWorld);
+                pipSunDirLight.intensity = 3.2;
+              }
+
+              renderer.setScissorTest(true);
+              renderer.setScissor(vpX, vpY, vpW, vpH);
+              renderer.setViewport(vpX, vpY, vpW, vpH);
+              renderer.clearDepth();
+              renderer.render(scene, pipCamera);
+              renderer.setScissorTest(false);
+
+              // Restore scene visibility & uniforms
+              earthCloudMesh.visible = prevClouds;
+              earthAtmosMesh.visible = prevAtmos;
+              eclipseGroup.visible = prevEclipse;
+              tidalLockLine.visible = prevTidal;
+              nearSideMarker.visible = prevNear;
+              moonOrbitRing.visible = prevMoonRing;
+              moonPerigeeMarker.visible = prevPerigee;
+              moonApogeeMarker.visible = prevApogee;
+              moonApsidalLine.visible = prevMoonApsidal;
+              moonUniforms.uPiPMode.value = 0.0;
+              pipSunDirLight.intensity = 0.0;
+            }
+          }
+        }
+
+        // Initialize default view & start animation loop
+        selectTopic(0);
+        animate();
+
+        if (loadingOverlay) {
+          loadingOverlay.style.opacity = '0';
+          setTimeout(function () {
+            loadingOverlay.style.display = 'none';
+          }, 500);
+        }
+      } catch (err) {
+        console.error('Terjadi kesalahan saat memulai simulasi 3D:', err);
+        if (loadingSpinner) loadingSpinner.style.display = 'none';
+        if (loadingTitle) loadingTitle.textContent = 'Gagal Memuat Simulasi 3D';
+        if (loadingSub) loadingSub.textContent = err && err.message ? err.message : String(err);
+      }
+    });
+  </script>
+</body>
+</html>
